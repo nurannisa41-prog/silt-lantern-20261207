@@ -1,0 +1,325 @@
+/* THE SILT LANTERN — palette roles and HUD system.
+   One art family across all three scenes: dusk teal ground, mustard hero,
+   lantern amber as the brightest value, rust for mechanisms. UI stays flat
+   (near-black pills, cream text) so labels survive shrinking to 256x160. */
+
+:root {
+  --dusk: #14333d;
+  --dusk-2: #1e4a56;
+  --slate: #3e6e7e;
+  --stone: #5b7a84;
+  --mustard: #e8a81c;
+  --amber: #ffc94d;
+  --amber-soft: #ffe9a8;
+  --rust: #c4532e;
+  --pill: rgba(11, 30, 38, 0.9);
+  --cream: #fff6e0;
+  --ink: #0b1e26;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0a1a21;
+  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+}
+
+#stage {
+  position: relative;
+  width: 1280px;
+  height: 800px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--dusk);
+  transform-origin: top center;
+}
+
+#scene, #rain, #hotspots, #nia, #fx {
+  position: absolute;
+  inset: 0;
+}
+
+#scene svg { display: block; width: 1280px; height: 800px; }
+#rain { pointer-events: none; }
+#fx { pointer-events: none; }
+
+#nia {
+  pointer-events: none;
+  transition: left 0.55s ease-in-out;
+}
+#nia svg { display: block; }
+
+/* ---------- HUD ---------- */
+
+#hud {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.hud-left, .hud-right { display: flex; gap: 12px; align-items: center; }
+
+.hud-chip {
+  background: var(--pill);
+  color: var(--cream);
+  border: 2px solid rgba(255, 246, 224, 0.35);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.hud-chip b { color: var(--amber); font-size: 22px; }
+
+#tide-bar { display: inline-flex; gap: 3px; vertical-align: middle; margin: 0 4px; }
+#tide-bar i {
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+  background: rgba(255, 246, 224, 0.18);
+  border: 1px solid rgba(255, 246, 224, 0.4);
+}
+#tide-bar i.on { background: var(--amber); }
+
+.hud-btn {
+  pointer-events: auto;
+  background: var(--pill);
+  color: var(--cream);
+  border: 2px solid rgba(255, 246, 224, 0.35);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.hud-btn:hover { border-color: var(--amber); color: var(--amber-soft); }
+
+#objective {
+  position: absolute;
+  top: 74px;
+  left: 24px;
+  max-width: 560px;
+  background: var(--pill);
+  color: var(--cream);
+  border-left: 6px solid var(--mustard);
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 19px;
+  line-height: 1.3;
+}
+#objective:empty { display: none; }
+
+/* ---------- Hotspot pills ---------- */
+
+.hotspot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--pill);
+  color: var(--cream);
+  border: 2px solid rgba(255, 246, 224, 0.45);
+  border-radius: 999px;
+  padding: 8px 16px 8px 10px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+.hotspot svg { width: 26px; height: 26px; flex: none; }
+.hotspot:hover, .hotspot:focus-visible { border-color: var(--amber); color: var(--amber-soft); }
+.hotspot .tag {
+  background: var(--rust);
+  color: #fff;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 17px;
+}
+.hotspot .tag.lit { background: var(--mustard); color: var(--ink); }
+.hotspot.glint { animation: glintPulse 1.6s ease-in-out infinite; }
+
+@keyframes glintPulse {
+  0%, 100% { border-color: rgba(255, 246, 224, 0.45); }
+  50% { border-color: var(--amber); box-shadow: 0 0 18px rgba(255, 201, 77, 0.55); }
+}
+
+.nav-arrow {
+  position: absolute;
+  background: var(--pill);
+  color: var(--amber-soft);
+  border: 2px solid rgba(255, 201, 77, 0.6);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+/* ---------- Dialogue ---------- */
+
+#dialogue {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 118px;
+  background: rgba(11, 30, 38, 0.94);
+  border: 2px solid rgba(255, 246, 224, 0.4);
+  border-radius: 16px;
+  padding: 16px 22px 18px 130px;
+  min-height: 96px;
+}
+
+#speaker-chip {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  background: var(--mustard);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  border-radius: 8px;
+  padding: 5px 14px;
+}
+#speaker-chip.cat { background: var(--slate); color: var(--cream); }
+
+#dialogue-line {
+  margin: 0;
+  color: var(--cream);
+  font-size: 25px;
+  line-height: 1.32;
+}
+
+#dialogue-choices { display: flex; gap: 12px; margin-top: 12px; }
+#dialogue-choices:empty { display: none; }
+.choice-btn {
+  background: var(--dusk-2);
+  color: var(--amber-soft);
+  border: 2px solid var(--amber);
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 21px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.choice-btn:hover { background: var(--amber); color: var(--ink); }
+
+/* ---------- Inventory strip ---------- */
+
+#inventory {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 104px;
+  background: rgba(8, 22, 29, 0.96);
+  border-top: 3px solid rgba(255, 246, 224, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#slots { display: flex; gap: 14px; }
+
+.slot {
+  position: relative;
+  width: 92px;
+  height: 80px;
+  border-radius: 12px;
+  border: 2px dashed rgba(255, 246, 224, 0.3);
+  background: rgba(255, 246, 224, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.slot.filled { border-style: solid; border-color: rgba(255, 246, 224, 0.55); background: rgba(255, 246, 224, 0.09); }
+.slot.selected { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(255, 201, 77, 0.35); }
+.slot.glow { border-color: var(--amber); box-shadow: 0 0 22px rgba(255, 201, 77, 0.8); }
+.slot svg { width: 52px; height: 52px; }
+.slot .slot-tag {
+  position: absolute;
+  top: -11px;
+  right: -6px;
+  background: var(--rust);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 6px;
+  padding: 1px 7px;
+}
+.slot .delta-chip {
+  position: absolute;
+  top: -13px;
+  left: -6px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+
+#selected-pill {
+  position: absolute;
+  bottom: 112px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  border-radius: 999px;
+  padding: 6px 20px;
+  white-space: nowrap;
+}
+
+/* ---------- Feedback pop + cursor pill ---------- */
+
+#pop {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(1.12);
+  color: var(--amber-soft);
+  font-size: 34px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 0 var(--ink), 0 0 18px rgba(255, 201, 77, 0.7);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#cursor-pill {
+  position: absolute;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 5px 16px;
+  pointer-events: none;
+  white-space: nowrap;
+  transform: translate(14px, 18px);
+}
+
+#status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

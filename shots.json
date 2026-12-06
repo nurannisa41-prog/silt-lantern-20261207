@@ -1,0 +1,6 @@
+[
+  { "name": "1-hero.png", "query": "?shot=hero&seed=1" },
+  { "name": "2-feedback.png", "query": "?shot=feedback&seed=1" },
+  { "name": "3-dialogue.png", "query": "?shot=dialogue&seed=1" },
+  { "name": "4-climax.png", "query": "?shot=climax&seed=1" }
+]
