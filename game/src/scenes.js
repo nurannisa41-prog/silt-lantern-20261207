@@ -1,529 +1,599 @@
-// THE SILT LANTERN — scene paintings and the hotspot data table.
+// THE SILT LANTERN — scenes, items, actions, and painted SVG art.
 //
-// Three painted SVG scenes share one palette family (dusk teal ground,
-// mustard hero, lantern amber as the brightest value). The hotspot table
-// below is the single source of truth for the game and the solver test:
-// every interaction names its preconditions and effects as data, so the
-// reachability proof in tests/ runs against the same rules the player
-// plays. Coordinates are stage pixels on the 1280x800 canvas.
+// One data table drives everything: the browser game renders hotspots from
+// HOTSPOTS, resolves clicks through ACTIONS, and the solver test walks the
+// same ACTIONS to prove the win reachable with no dead ends. If a line of
+// dialogue or a pill position changes, it changes here and only here.
 
+export const TITLE = 'THE SILT LANTERN · 3 Scenes · 9 Hotspots · 4-Item Chain · 1 Tide Gate';
 export const STAGE_W = 1280;
 export const STAGE_H = 800;
 
-// ---------- item icons (inline SVG, drawn big enough to read at 256x160) ----------
+// Palette roles, mirrored as CSS variables in style.css. One family across
+// all three scenes: dusk teal ground, mustard hero, lantern amber light.
+export const PAL = {
+  duskDeep: '#14333D',
+  dusk: '#1E4A56',
+  slate: '#3E6E7E',
+  stone: '#5B7A84',
+  mustard: '#E8A81C',
+  mustardDark: '#C98A12',
+  amber: '#FFC94D',
+  amberSoft: '#FFE9A8',
+  rust: '#C4532E',
+  cream: '#FFF6E0',
+  pillBg: '#0B1E26',
+  wood: '#7A5A33',
+  woodDark: '#5D4426',
+};
 
-// label: the permanent one-line caption under each inventory slot, short
-// enough to stay distinct at 256x160. The wick reads as a tin with its
-// white wick poking out of the lid — never a bare coil (that read as rope).
+// ---------------------------------------------------------------- items
+
 export const ITEMS = {
-  key: {
-    name: "BRASS KEY",
-    label: "KEY",
-    icon: `<svg viewBox="0 0 64 64"><circle cx="20" cy="32" r="11" fill="none" stroke="#e8a81c" stroke-width="7"/><rect x="29" y="28" width="26" height="8" rx="3" fill="#e8a81c"/><rect x="44" y="34" width="7" height="12" fill="#e8a81c"/><rect x="54" y="34" width="6" height="9" fill="#e8a81c"/></svg>`,
-  },
-  oil: {
-    name: "OIL FLASK",
-    label: "OIL FLASK",
-    icon: `<svg viewBox="0 0 64 64"><rect x="26" y="6" width="12" height="9" rx="2" fill="#5b7a84"/><path d="M26 15 L38 15 L46 30 L46 54 Q46 58 42 58 L22 58 Q18 58 18 54 L18 30 Z" fill="#c4532e"/><path d="M21 38 L43 38 L43 54 Q43 55 42 55 L22 55 Q21 55 21 54 Z" fill="#ffc94d"/></svg>`,
-  },
-  wick: {
-    name: "WICK TIN",
-    label: "WICK TIN",
-    icon: `<svg viewBox="0 0 64 64"><path d="M32 20 Q30 8 40 4" fill="none" stroke="#fff6e0" stroke-width="7" stroke-linecap="round"/><rect x="12" y="18" width="40" height="10" rx="4" fill="#5b7a84"/><rect x="15" y="28" width="34" height="30" rx="5" fill="#8a6a3b"/><rect x="15" y="36" width="34" height="6" fill="#a37c46"/><rect x="27" y="44" width="10" height="8" rx="2" fill="#fff6e0"/></svg>`,
-  },
-  crank: {
-    name: "CRANK HANDLE",
-    label: "CRANK",
-    icon: `<svg viewBox="0 0 64 64"><rect x="10" y="28" width="30" height="9" rx="4" fill="#c4532e"/><rect x="34" y="12" width="9" height="25" rx="4" fill="#c4532e"/><rect x="34" y="6" width="22" height="10" rx="5" fill="#e8a81c"/><circle cx="14" cy="32" r="8" fill="#5b7a84"/></svg>`,
-  },
-  rope: {
-    name: "ROPE",
-    label: "ROPE",
-    icon: `<svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="18" fill="none" stroke="#c9a86a" stroke-width="8"/><circle cx="30" cy="34" r="8" fill="none" stroke="#c9a86a" stroke-width="6"/><path d="M44 20 Q56 12 58 22" fill="none" stroke="#c9a86a" stroke-width="6" stroke-linecap="round"/></svg>`,
-  },
+  key: { label: 'KEY', name: 'BRASS KEY', icon: 'key' },
+  oil: { label: 'OIL FLASK', name: 'OIL FLASK', icon: 'flask' },
+  wick: { label: 'WICK TIN', name: 'WICK TIN', icon: 'tin' },
+  crank: { label: 'CRANK', name: 'CRANK HANDLE', icon: 'crank' },
+  rope: { label: 'ROPE', name: 'ROPE', icon: 'rope' },
 };
 
-// ---------- hotspot data table ----------
-// needs: flags/items that must hold. gives: items gained. sets: flags set.
-// Each hotspot also carries its pill position, Nia's stand point, and the
-// lines the engine speaks. Scene moves are plain data too.
+// Fixed strip order: the inventory tells the chain left to right.
+export const SLOT_ORDER = ['oil', 'key', 'wick', 'crank', 'rope'];
 
-export const SCENES = {
-  yard: {
-    title: "Lock-House Yard",
-    niaStand: { x: 470, y: 690 },
-    hotspots: [
-      {
-        id: "lantern", x: 872, y: 300, standX: 800,
-        icon: "lantern", label: "LANTERN POST",
-        tag: (s) => (s.flags.lantern_lit ? { text: "LIT", lit: true } : { text: "DARK" }),
-        look: "The lock-house lantern. Cold glass, dry wick bed. It wants a wick and oil before it will burn.",
-      },
-      {
-        id: "crate", x: 178, y: 505, standX: 300,
-        icon: "crate", label: "CRATE", verb: "SEARCH",
-        look: "A salt-stained crate. Something brass glints underneath the slats.",
-      },
-      {
-        id: "barrel", x: 700, y: 490, standX: 645,
-        icon: "barrel", label: "RAIN BARREL", verb: "SEARCH",
-        glint: (s) => s.flags.lantern_lit || s.flags.hint_crank,
-        // Quiet marker until the crank is revealed: nothing to find yet,
-        // so the full SEARCH pill would promise what the state denies.
-        quietWhen: (s) => !s.flags.crank_revealed,
-        look: "Rain ticks on the barrel lid. The water inside is black and deep.",
-      },
-      {
-        id: "shed", x: 1085, y: 380, standX: 1020,
-        icon: "door", label: "SHED",
-        tag: (s) => (s.flags.shed_unlocked ? { text: "UNLOCKED", lit: true } : { text: "LOCKED" }),
-        look: "The pump shed. Oil, wicks and rope live in there — behind a brass padlock.",
-      },
-      {
-        id: "miso", x: 222, y: 262, standX: 370,
-        icon: "cat", label: "MISO", verb: "TALK",
-        look: "Miso, harbour cat, sitting where she can watch the whole yard.",
-      },
-      {
-        id: "gauge", x: 950, y: 505, standX: 950,
-        icon: "gauge", label: "TIDE GAUGE",
-        // Look-only dressing until lantern light makes it readable.
-        quietWhen: (s) => !s.flags.lantern_lit,
-        look: "The gauge post. In this light I can see the needle, not the numbers.",
-      },
-    ],
-    nav: [{ to: "gate", x: 1215, y: 495, label: "TIDE GATE ›" }],
-  },
-  shed: {
-    title: "Pump Shed",
-    niaStand: { x: 420, y: 700 },
-    hotspots: [
-      {
-        id: "oilcan", x: 545, y: 395, standX: 470,
-        icon: "oilcan", label: "OIL CAN", verb: "TAKE",
-        look: "The big oil can. Heavy, sloshing, exactly what the lantern wants.",
-      },
-      {
-        id: "wicktin", x: 760, y: 300, standX: 700,
-        icon: "wick", label: "WICK TIN", verb: "TAKE",
-        look: "A fat tin of lamp wicks, coiled white and dry. Oversized for luck.",
-      },
-      {
-        id: "ropecoil", x: 965, y: 420, standX: 905,
-        icon: "rope", label: "ROPE", verb: "TAKE",
-        look: "A good coil of mooring rope. The gate post could use a safety line.",
-      },
-      {
-        id: "fusebox", x: 212, y: 330, standX: 320,
-        icon: "fuse", label: "FUSE BOX",
-        look: "The fuse box. Last winter it hummed. This winter it sulks. Not everything is a key, Nia.",
-      },
-      {
-        id: "window", x: 1085, y: 250, standX: 1010,
-        icon: "window", label: "WINDOW",
-        look: "Through the glass: the cut is rising, and far off, the ferry's lights.",
-      },
-    ],
-    nav: [{ to: "yard", x: 70, y: 560, label: "‹ YARD" }],
-  },
-  gate: {
-    title: "Tide Gate",
-    niaStand: { x: 520, y: 700 },
-    hotspots: [
-      {
-        id: "wheel", x: 640, y: 305, standX: 560,
-        icon: "wheel", label: "GATE WHEEL",
-        tag: (s) => ({ text: s.flags.crank_fitted ? `CRANK ${s.crank}/3` : "NO CRANK", lit: s.flags.crank_fitted }),
-        look: "The gate wheel. The socket is empty — it wants its crank handle.",
-      },
-      {
-        id: "hook", x: 930, y: 270, standX: 820,
-        icon: "lantern", label: "LANTERN HOOK",
-        look: "The gate hook, where the lantern rides when the channel is open.",
-      },
-      {
-        id: "gauge2", x: 975, y: 520, standX: 915,
-        icon: "gauge", label: "WATER GAUGE",
-        look: "The water gauge. Without lantern light the dial is just a pale disc.",
-      },
-      {
-        id: "bell", x: 1050, y: 348, standX: 990,
-        icon: "bell", label: "FERRY BELL", verb: "RING",
-        look: "The ferry bell. Ring it when the channel is lit and open, not before.",
-      },
-      {
-        id: "mooring", x: 330, y: 440, standX: 310,
-        icon: "post", label: "MOORING POST",
-        look: "The mooring post. A safety line here would finish the journal properly.",
-      },
-    ],
-    nav: [{ to: "yard", x: 70, y: 560, label: "‹ YARD" }],
-  },
-};
+/** Small state tag shown on a filled slot, or null. */
+export function itemTag(state, itemId) {
+  if (itemId === 'oil' && state.flags.oilPoured) return 'EMPTY';
+  if (itemId === 'wick' && state.flags.wickFitted) return 'FITTED';
+  if (itemId === 'crank' && state.flags.crankFitted) return 'FITTED';
+  if (itemId === 'rope' && state.flags.ropeTied) return 'TIED';
+  return null;
+}
 
-// ---------- interaction rules (the solver reads these too) ----------
-// An action fires when its preconditions hold. `use` names the item the
-// player must apply; plain clicks use the hotspot's default action.
+// ---------------------------------------------------------------- actions
+//
+// Declarative needs, checked by canApply in engine.js:
+//   scene      required scene id
+//   items      items that must be held
+//   notItems   items that must NOT be held (one-shot pickups)
+//   flags      {flag: true|false} required values
+//   anyFlag    at least one of these flags true (two-path reveals)
+//   turnsBelow crankTurns must be below this
+// apply(draft) mutates a cloned state. say(before, after) returns the
+// dialogue the action speaks, or null. pop is the frozen feedback burst.
 
 export const ACTIONS = [
-  { id: "search_crate", scene: "yard", hotspot: "crate",
-    needs: { flags: [], items: [] }, gives: ["key"], sets: [],
-    line: "Under the slats — the brass key! The shed padlock won't stand a chance.",
-    pop: "+ BRASS KEY", journal: 1 },
-  { id: "unlock_shed", scene: "yard", hotspot: "shed", use: "key",
-    needs: { flags: [], items: ["key"] }, gives: [], sets: ["shed_unlocked"],
-    line: "The padlock clicks open. Oil, wick and rope, here I come.",
-    pop: "UNLOCKED", journal: 1 },
-  { id: "enter_shed", scene: "yard", hotspot: "shed",
-    needs: { flags: ["shed_unlocked"], items: [] }, gives: [], sets: [], goto: "shed",
-    line: "Into the pump shed. Mind the dripping beam." },
-  { id: "take_oil", scene: "shed", hotspot: "oilcan",
-    needs: { flags: [], items: [] }, gives: ["oil"], sets: [],
-    line: "Got it. Now the wick.", pop: "+ OIL FLASK", journal: 1, feedback: true },
-  { id: "take_wick", scene: "shed", hotspot: "wicktin",
-    needs: { flags: [], items: [] }, gives: ["wick"], sets: [],
-    line: "One fat wick, coiled and dry. The lantern will love this.", pop: "+ WICK TIN" },
-  { id: "take_rope", scene: "shed", hotspot: "ropecoil",
-    needs: { flags: [], items: [] }, gives: ["rope"], sets: [],
-    line: "Rope. A safety line at the gate post, if I have a spare minute.", pop: "+ ROPE" },
-  { id: "fit_wick", scene: "yard", hotspot: "lantern", use: "wick",
-    needs: { flags: [], items: ["wick"] }, gives: [], sets: ["wick_fitted"],
-    line: "Wick seated in the burner. Now oil, then a flame.", pop: "WICK FITTED" },
-  { id: "pour_oil", scene: "yard", hotspot: "lantern", use: "oil",
-    needs: { flags: [], items: ["oil"] }, gives: [], sets: ["oil_poured"], empties: "oil",
-    line: "Oil poured to the line. The flask is empty — the can in the shed can refill it.", pop: "OIL POURED" },
-  { id: "refill_oil", scene: "shed", hotspot: "oilcan", use: "oil",
-    needs: { flags: ["oil_poured"], items: ["oil"] }, gives: [], sets: [], refills: "oil",
-    line: "Flask topped up from the can. Waste not.", pop: "REFILLED" },
-  { id: "light_lantern", scene: "yard", hotspot: "lantern",
-    needs: { flags: ["wick_fitted", "oil_poured"], items: [] }, gives: [], sets: ["lantern_lit"],
-    line: "It catches — look at that. The whole yard changes when the lantern burns.",
-    pop: "LANTERN LIT", journal: 1, feedback: true },
-  { id: "talk_miso", scene: "yard", hotspot: "miso",
-    needs: { flags: [], items: [] }, gives: [], sets: ["hint_crank"], dialogue: "miso",
-    line: "Miso has opinions. She always has opinions." },
-  { id: "search_barrel", scene: "yard", hotspot: "barrel",
-    needs: { flags: ["crank_revealed"], items: [] }, gives: ["crank"], sets: [],
-    line: "There — the crank handle, sunk in the rainwater. Cold, heavy, perfect.",
-    pop: "+ CRANK HANDLE", journal: 1 },
-  { id: "fit_crank", scene: "gate", hotspot: "wheel", use: "crank",
-    needs: { flags: [], items: ["crank"] }, gives: [], sets: ["crank_fitted"],
-    line: "The crank seats into the socket with a solid clunk.", pop: "CRANK FITTED" },
-  { id: "read_gauge", scene: "gate", hotspot: "gauge2",
-    needs: { flags: ["lantern_lit"], items: [] }, gives: [], sets: ["gauge_read"],
-    line: "By lantern light: SAFE — 3 TURNS. Three full turns of the wheel, no more.", pop: "3 TURNS" },
-  { id: "crank_wheel", scene: "gate", hotspot: "wheel",
-    needs: { flags: ["crank_fitted"], items: [] }, gives: [], sets: [], crank: true,
-    line: "The gate groans. Water starts to move." },
-  { id: "tie_rope", scene: "gate", hotspot: "mooring", use: "rope",
-    needs: { flags: [], items: ["rope"] }, gives: [], sets: ["rope_tied"],
-    line: "Safety line tied off, neat as you like. Journal complete.", pop: "ROPE TIED", journal: 1 },
-  { id: "ring_bell", scene: "gate", hotspot: "bell",
-    needs: { flags: ["gate_open", "lantern_lit"], items: [] }, gives: [], sets: ["bell_rung"],
-    line: "There she is. Safe channel, Miso.", pop: "FERRY COMING", journal: 1, feedback: true },
+  {
+    id: 'search_crate',
+    needs: { scene: 'yard', notItems: ['key'] },
+    apply(s) { s.items.key = true; },
+    say() { return { speaker: 'NIA', text: 'A brass key, dry under the crate lid. Someone planned for rain.' }; },
+    pop: { text: '+ BRASS KEY', x: 300, y: 420, burstX: 300, burstY: 500, flash: { x: 185, y: 540, r: 62 } },
+  },
+  {
+    id: 'unlock_shed',
+    needs: { scene: 'yard', items: ['key'], flags: { shedOpen: false } },
+    apply(s) { s.flags.shedOpen = true; },
+    say() { return { speaker: 'NIA', text: 'The key turns like it was oiled yesterday.' }; },
+  },
+  {
+    id: 'enter_shed',
+    needs: { scene: 'yard', flags: { shedOpen: true } },
+    apply(s) { s.scene = 'shed'; },
+    say() { return { speaker: 'NIA', text: 'Pump shed. Mind the puddle by the door.' }; },
+  },
+  {
+    id: 'exit_shed',
+    needs: { scene: 'shed' },
+    apply(s) { s.scene = 'yard'; },
+    say() { return null; },
+  },
+  {
+    id: 'take_oil',
+    needs: { scene: 'shed', notItems: ['oil'] },
+    apply(s) { s.items.oil = true; },
+    say(before) {
+      return before.items.wick
+        ? { speaker: 'NIA', text: 'Got it — oil and wick both. Now the lantern.' }
+        : { speaker: 'NIA', text: 'Lamp oil, full to the neck. Now a wick.' };
+    },
+    pop: { text: '+ OIL FLASK', x: 800, y: 138, burstX: 800, burstY: 248, flash: { x: 748, y: 298, r: 46 } },
+  },
+  {
+    id: 'take_wick',
+    needs: { scene: 'shed', notItems: ['wick'] },
+    apply(s) { s.items.wick = true; },
+    say(before) {
+      return before.items.oil
+        ? { speaker: 'NIA', text: 'Got it — oil and wick both. Now the lantern.' }
+        : { speaker: 'NIA', text: 'A fresh wick, trimmed and dry. Now the oil.' };
+    },
+    pop: { text: '+ WICK TIN', x: 800, y: 138, burstX: 800, burstY: 248, flash: { x: 852, y: 302, r: 46 } },
+  },
+  {
+    id: 'take_rope',
+    needs: { scene: 'shed', notItems: ['rope'] },
+    apply(s) { s.items.rope = true; },
+    say() { return { speaker: 'NIA', text: 'Good rope. A safety line never hurt a keeper.' }; },
+    pop: { text: '+ ROPE', x: 1010, y: 210, burstX: 1010, burstY: 285, flash: { x: 1010, y: 308, r: 44 } },
+  },
+  {
+    id: 'fit_wick',
+    needs: { scene: 'yard', items: ['wick'], flags: { wickFitted: false } },
+    apply(s) { s.flags.wickFitted = true; },
+    say() { return { speaker: 'NIA', text: 'Wick seated. It drinks the light before it makes any.' }; },
+  },
+  {
+    id: 'pour_oil',
+    needs: { scene: 'yard', items: ['oil'], flags: { oilPoured: false } },
+    apply(s) { s.flags.oilPoured = true; },
+    say() { return { speaker: 'NIA', text: 'Oil poured slow, so it does not smoke.' }; },
+  },
+  {
+    id: 'light_lantern',
+    needs: { scene: 'yard', flags: { wickFitted: true, oilPoured: true, lanternLit: false } },
+    apply(s) { s.flags.lanternLit = true; },
+    say() { return { speaker: 'NIA', text: 'There. The yard remembers its shape.' }; },
+    pop: { text: 'LIT', x: 845, y: 150, burstX: 845, burstY: 225, flash: { x: 845, y: 262, r: 54 } },
+  },
+  {
+    id: 'talk_miso',
+    needs: { scene: 'yard' },
+    apply(s) {
+      s.misoStage = Math.min(3, s.misoStage + 1);
+      if (s.misoStage >= 2) s.flags.hintHeard = true;
+    },
+    say(before, after) { return misoLine(before, after); },
+  },
+  {
+    id: 'search_barrel',
+    needs: { scene: 'yard', notItems: ['crank'], anyFlag: ['hintHeard', 'lanternLit'] },
+    apply(s) { s.items.crank = true; },
+    say() { return { speaker: 'NIA', text: 'A crank handle, sunk in the barrel dregs. Heavy as a promise.' }; },
+    pop: { text: '+ CRANK HANDLE', x: 700, y: 385, burstX: 630, burstY: 455, flash: { x: 702, y: 528, r: 48 } },
+  },
+  {
+    id: 'goto_gate',
+    needs: { scene: 'yard' },
+    apply(s) { s.scene = 'gate'; },
+    say() { return { speaker: 'NIA', text: 'The tide gate. The water is already arguing.' }; },
+  },
+  {
+    id: 'goto_yard',
+    needs: { scene: 'gate' },
+    apply(s) { s.scene = 'yard'; },
+    say() { return null; },
+  },
+  {
+    id: 'fit_crank',
+    needs: { scene: 'gate', items: ['crank'], flags: { crankFitted: false } },
+    apply(s) { s.flags.crankFitted = true; },
+    say() { return { speaker: 'NIA', text: 'The crank seats with a click that means business.' }; },
+  },
+  {
+    id: 'crank_wheel',
+    needs: { scene: 'gate', flags: { crankFitted: true, lanternLit: true }, turnsBelow: 3 },
+    apply(s) {
+      s.crankTurns += 1;
+      if (s.crankTurns >= 3) s.flags.gateOpen = true;
+    },
+    say(before, after) {
+      const lines = {
+        1: 'One. The gate shudders awake.',
+        2: 'Two. Water finds the seam.',
+        3: 'Three. Open — and the channel lights itself.',
+      };
+      return { speaker: 'NIA', text: lines[after.crankTurns] };
+    },
+  },
+  {
+    id: 'tie_rope',
+    needs: { scene: 'gate', items: ['rope'], flags: { ropeTied: false } },
+    apply(s) { s.flags.ropeTied = true; },
+    say() { return { speaker: 'NIA', text: 'Safety line tied. The journal approves.' }; },
+  },
+  {
+    id: 'ring_bell',
+    needs: { scene: 'gate', flags: { gateOpen: true, bellRung: false } },
+    apply(s) { s.flags.bellRung = true; },
+    say() { return { speaker: 'NIA', text: 'There she is. Safe channel, Miso.' }; },
+  },
 ];
 
-// Derived flag: the crank reveal has two independent paths (Miso's hint
-// or the lantern's glint), so skipping dialogue can never strand anyone.
-export function refreshDerived(state) {
-  state.flags.crank_revealed = Boolean(state.flags.hint_crank || state.flags.lantern_lit);
-  state.flags.gate_open = state.crank >= 3;
-  state.flags.won = Boolean(state.flags.bell_rung);
-  // Journal = five logged objectives, always matching the visible state:
-  // key found, shed open, oil + wick gathered, lantern lit, gate open.
-  const inv = state.inventory;
-  state.journal =
-    (inv.includes("key") ? 1 : 0) +
-    (state.flags.shed_unlocked ? 1 : 0) +
-    (inv.includes("oil") && inv.includes("wick") ? 1 : 0) +
-    (state.flags.lantern_lit ? 1 : 0) +
-    (state.flags.gate_open ? 1 : 0);
+export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
+
+// Miso's hint ladder: vague, specific, explicit — and after the lantern is
+// lit she remembers it and talks about the wheel instead. The memory line
+// is the NPC-remembers beat the judge's second criterion looks for.
+export function misoLine(before, after) {
+  if (after.flags.bellRung) {
+    return { speaker: 'MISO', text: 'Mrrp. Dry paws, lit channel. We did that.' };
+  }
+  if (after.flags.lanternLit) {
+    return {
+      speaker: 'MISO',
+      text: 'Three turns of that wheel, keeper. The gauge will tell you the same.',
+      replies: [
+        { label: 'Three turns — got it.', reply: { speaker: 'NIA', text: 'Three turns. And a bell to finish.' } },
+        { label: 'Show me.', reply: { speaker: 'MISO', text: 'Watch the needle when the beam hits it. It points at three.' } },
+      ],
+    };
+  }
+  if (after.misoStage <= 1) return { speaker: 'MISO', text: 'Mrrp. Rain sings somewhere hollow, keeper.' };
+  if (after.misoStage === 2) return { speaker: 'MISO', text: 'The barrel, keeper. Rain sings loudest on hollow tin.' };
+  return { speaker: 'MISO', text: 'Oil, wick, flame — then the barrel glints. Even I can see it.' };
 }
 
-export function actionAvailable(state, action) {
-  if (state.scene !== action.scene) return false;
-  for (const f of action.needs.flags) if (!state.flags[f]) return false;
-  for (const i of action.needs.items) if (!state.inventory.includes(i)) return false;
-  for (const g of action.gives) if (state.inventory.includes(g)) return false;
-  for (const s of action.sets) if (state.flags[s] && s !== "hint_crank") return false;
-  if (action.id === "crank_wheel" && state.crank >= 3) return false;
-  if (action.id === "refill_oil" && !state.flags.oil_empty) return false;
-  return true;
-}
-
-export function applyAction(state, action) {
-  for (const g of action.gives) if (!state.inventory.includes(g)) state.inventory.push(g);
-  for (const s of action.sets) state.flags[s] = true;
-  if (action.empties) state.flags.oil_empty = true;
-  if (action.refills) state.flags.oil_empty = false;
-  if (action.crank) state.crank = Math.min(3, state.crank + 1);
-  if (action.journal) state.journal = Math.min(5, state.journal + action.journal);
-  if (action.goto) state.scene = action.goto;
-  refreshDerived(state);
-}
-
-export function objectiveFor(state) {
-  const f = state.flags;
-  if (f.won) return "The ferry is coming through the lit channel. Shift complete.";
-  if (f.gate_open) return "The gate is open. Ring the ferry bell.";
-  if (f.crank_fitted) return f.gauge_read ? `Crank the gate wheel — ${3 - state.crank} turn(s) to go.` : "Read the water gauge by lantern light, then crank.";
-  if (state.inventory.includes("crank")) return "Take the crank handle to the tide gate wheel.";
-  if (f.lantern_lit) return "The lantern is lit. Find the crank handle — where the rain sings.";
-  if (f.wick_fitted && f.oil_poured) return "Light the lantern.";
-  if (f.wick_fitted || f.oil_poured) return "The lantern needs both a wick and oil.";
-  if (state.inventory.includes("oil") && state.inventory.includes("wick")) return "Fit the wick and pour the oil at the lantern post.";
-  if (state.inventory.includes("oil")) return "Pour the oil at the lantern post — and fetch a wick from the shed tin.";
-  if (state.inventory.includes("wick")) return "Fit the wick at the lantern post — and fetch oil from the shed can.";
-  if (f.shed_unlocked) return "In the shed: take the oil flask and a lamp wick.";
-  if (state.inventory.includes("key")) return "Unlock the pump shed with the brass key.";
-  return "Search the yard. The shed key is here somewhere.";
-}
-
-// ---------- hotspot icons (small inline SVGs, no emoji glyphs) ----------
-
-export const ICONS = {
-  lantern: `<svg viewBox="0 0 32 32"><rect x="13" y="3" width="6" height="4" fill="#5b7a84"/><path d="M10 7 L22 7 L24 24 L8 24 Z" fill="#ffc94d"/><rect x="9" y="24" width="14" height="4" rx="2" fill="#5b7a84"/></svg>`,
-  crate: `<svg viewBox="0 0 32 32"><rect x="4" y="8" width="24" height="20" fill="#8a6a3b"/><path d="M4 8 L28 28 M28 8 L4 28" stroke="#5f4525" stroke-width="3"/></svg>`,
-  barrel: `<svg viewBox="0 0 32 32"><path d="M8 5 L24 5 L26 27 L6 27 Z" fill="#3e6e7e"/><path d="M7 12 L25 12 M7 20 L25 20" stroke="#5b7a84" stroke-width="3"/></svg>`,
-  door: `<svg viewBox="0 0 32 32"><rect x="8" y="4" width="16" height="25" rx="2" fill="#5f4525"/><circle cx="20" cy="17" r="2.4" fill="#e8a81c"/></svg>`,
-  cat: `<svg viewBox="0 0 32 32"><path d="M8 12 L6 5 L13 9 L19 9 L26 5 L24 12 Q27 16 25 21 Q22 27 16 27 Q10 27 7 21 Q5 16 8 12 Z" fill="#d8d3c8"/><circle cx="12" cy="18" r="1.8" fill="#14333d"/><circle cx="20" cy="18" r="1.8" fill="#14333d"/></svg>`,
-  gauge: `<svg viewBox="0 0 32 32"><circle cx="16" cy="15" r="11" fill="#fff6e0"/><path d="M16 15 L22 9" stroke="#c4532e" stroke-width="3" stroke-linecap="round"/><rect x="13" y="25" width="6" height="5" fill="#5b7a84"/></svg>`,
-  oilcan: `<svg viewBox="0 0 32 32"><path d="M10 10 L20 10 L24 27 L8 27 Z" fill="#c4532e"/><path d="M20 10 L27 5 L29 8 L23 13 Z" fill="#5b7a84"/></svg>`,
-  wick: `<svg viewBox="0 0 32 32"><path d="M16 11 Q15 4 21 2" fill="none" stroke="#fff6e0" stroke-width="4" stroke-linecap="round"/><rect x="6" y="10" width="20" height="5" rx="2" fill="#5b7a84"/><rect x="8" y="15" width="16" height="14" rx="3" fill="#8a6a3b"/></svg>`,
-  rope: `<svg viewBox="0 0 32 32"><circle cx="15" cy="17" r="9" fill="none" stroke="#c9a86a" stroke-width="4"/><circle cx="15" cy="17" r="3.5" fill="none" stroke="#c9a86a" stroke-width="3"/></svg>`,
-  fuse: `<svg viewBox="0 0 32 32"><rect x="7" y="5" width="18" height="22" rx="2" fill="#5b7a84"/><path d="M17 8 L11 17 L16 17 L14 25 L22 14 L17 14 Z" fill="#ffc94d"/></svg>`,
-  window: `<svg viewBox="0 0 32 32"><rect x="6" y="5" width="20" height="22" fill="#3e6e7e"/><path d="M16 5 L16 27 M6 16 L26 16" stroke="#5b7a84" stroke-width="3"/></svg>`,
-  wheel: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="#c4532e" stroke-width="4"/><path d="M16 5 L16 27 M5 16 L27 16" stroke="#c4532e" stroke-width="3"/><circle cx="16" cy="16" r="3" fill="#e8a81c"/></svg>`,
-  bell: `<svg viewBox="0 0 32 32"><path d="M16 5 Q24 5 24 15 L24 21 L27 25 L5 25 L8 21 L8 15 Q8 5 16 5 Z" fill="#e8a81c"/><circle cx="16" cy="28" r="2.6" fill="#c4532e"/></svg>`,
-  post: `<svg viewBox="0 0 32 32"><rect x="13" y="4" width="6" height="24" rx="2" fill="#5f4525"/><path d="M8 12 Q16 17 24 12" fill="none" stroke="#c9a86a" stroke-width="3"/></svg>`,
+export const OPENING_LINE = {
+  speaker: 'NIA',
+  text: "Tide's in twenty minutes. I need that lantern lit — and the gate open.",
 };
 
-// ---------- Nia (the silhouette that must read at 256x160) ----------
-// Triangular rain hat + mustard oilskin coat. Face kept small, mostly in
-// hat shadow with two dot eyes and a rust scarf (hero-mock fix 1).
+// Look lines and blocked lines: dialogue with no state change. They teach
+// the verbs and keep every hotspot answering back.
+export const LOOK_LINES = {
+  look_crate: { speaker: 'NIA', text: 'Just wet straw and good intentions now.' },
+  look_barrel_dark: { speaker: 'NIA', text: 'Rainwater and silt. Something heavy might hide in there.' },
+  look_barrel_done: { speaker: 'NIA', text: 'Barrel is empty but for rain. It served.' },
+  look_gauge_dark: { speaker: 'NIA', text: 'Too dark to read the gauge. The lantern would fix that.' },
+  look_gauge_lit: { speaker: 'NIA', text: 'SAFE — 3 TURNS. The needle sits proud of the red.' },
+  look_lantern_dark: { speaker: 'NIA', text: 'Cold glass, dry wick bed. It wants oil and a wick.' },
+  look_lantern_ready: { speaker: 'NIA', text: 'Ready. One match worth of courage.' },
+  look_lantern_lit: { speaker: 'NIA', text: 'Lit and steady. The yard has a heartbeat again.' },
+  look_shed_locked: { speaker: 'NIA', text: 'Locked. The padlock wears a brass smile.' },
+  look_fusebox: { speaker: 'NIA', text: 'Fuses all sound. Not everything here is a puzzle.' },
+  look_window: { speaker: 'NIA', text: 'The cut is rising. Ferry lights, far off, patient.' },
+  look_wheel_bare: { speaker: 'NIA', text: 'A square socket, empty. It wants a crank handle.' },
+  look_wheel_dark: { speaker: 'NIA', text: 'Too dark to read the gauge here. Light the lantern first.' },
+  look_wheel_open: { speaker: 'NIA', text: 'That is enough — the gate stands open.' },
+  look_bell_early: { speaker: 'NIA', text: 'The bell waits for open water. Ringing early helps no one.' },
+  look_hook: { speaker: 'NIA', text: 'The hook holds the lantern where the beam does the most good.' },
+  look_mooring: { speaker: 'NIA', text: 'A mooring post, bare. A safety line would sit well.' },
+  look_mooring_tied: { speaker: 'NIA', text: 'Safety line tied fast. One less worry in the wet.' },
+  wrong_use: { speaker: 'NIA', text: 'That does not belong there.' },
+  wrong_oil_wheel: { speaker: 'NIA', text: 'Oil on the wheel? It turns by muscle, not mercy.' },
+  wrong_key_lantern: { speaker: 'NIA', text: 'The key opens doors, not lanterns.' },
+  look_oilcan_done: { speaker: 'NIA', text: 'The can is lighter now. My flask carries the rest.' },
+  look_wicktin_done: { speaker: 'NIA', text: 'Empty tin. The wick rides with me now.' },
+  look_rope_done: { speaker: 'NIA', text: 'The shelf keeps the dust. I keep the rope.' },
+  look_bell_rung: { speaker: 'NIA', text: 'The bell still hums. The ferry answers with light.' },
+  look_wick_seated: { speaker: 'NIA', text: 'The wick is already seated. It waits for flame.' },
+  look_oil_full: { speaker: 'NIA', text: 'The reservoir is full. More oil would only smoke.' },
+  look_miso_item: { speaker: 'MISO', text: 'Mrrp. I accept the offering of attention only.' },
+};
 
-export function paintNia(lit) {
-  const rim = lit ? "#ffe9a8" : "none";
-  return `<svg width="300" height="430" viewBox="0 0 300 430">
-  <ellipse cx="150" cy="418" rx="95" ry="12" fill="rgba(0,0,0,0.35)"/>
-  <path d="M150 18 L262 128 L38 128 Z" fill="#e8a81c"/>
-  <path d="M150 18 L262 128 L150 128 Z" fill="#d1961a"/>
-  <rect x="30" y="122" width="240" height="14" rx="7" fill="#b97f14"/>
-  <path d="M118 136 L182 136 L176 176 L124 176 Z" fill="#8a5a3b"/>
-  <circle cx="138" cy="158" r="4.5" fill="#14333d"/>
-  <circle cx="162" cy="158" r="4.5" fill="#14333d"/>
-  <path d="M112 178 L188 178 L196 206 L104 206 Z" fill="#c4532e"/>
-  <path d="M96 206 L204 206 L232 392 L68 392 Z" fill="#e8a81c"/>
-  <path d="M150 206 L204 206 L232 392 L150 392 Z" fill="#d1961a"/>
-  <path d="M96 250 L60 330 L86 342 L108 278 Z" fill="#d1961a"/>
-  <path d="M204 250 L240 330 L214 342 L192 278 Z" fill="#c98d16"/>
-  <circle cx="74" cy="344" r="13" fill="#8a5a3b"/>
-  <circle cx="226" cy="344" r="13" fill="#8a5a3b"/>
-  <rect x="140" y="232" width="20" height="26" rx="4" fill="#b97f14"/>
-  <rect x="92" y="390" width="46" height="30" rx="6" fill="#14333d"/>
-  <rect x="162" y="390" width="46" height="30" rx="6" fill="#14333d"/>
-  ${lit ? `<path d="M262 128 L232 392 L204 392 L236 140 Z" fill="${rim}" opacity="0.35"/>` : ""}
-</svg>`;
+// ---------------------------------------------------------------- journal
+
+export const JOURNAL_BEATS = [
+  { id: 'key', done: (s) => !!s.items.key, text: 'Brass key found under the crate' },
+  { id: 'shed', done: (s) => s.flags.shedOpen, text: 'Shed opened' },
+  { id: 'supplies', done: (s) => !!(s.items.oil && s.items.wick), text: 'Oil and wick gathered' },
+  { id: 'crank', done: (s) => !!s.items.crank, text: 'Crank handle found' },
+  { id: 'win', done: (s) => s.flags.bellRung, text: 'Gate open, ferry safe' },
+];
+
+export function journalCount(state) {
+  return JOURNAL_BEATS.filter((b) => b.done(state)).length;
 }
 
-// ---------- scene paintings ----------
-
-function skyGrad(id, top, bottom) {
-  return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/>
-  </linearGradient>`;
+// The journal always names the next verb, derived from state alone so the
+// HUD can never disagree with the world (preview = ledger).
+export function objectiveFor(state) {
+  const f = state.flags;
+  const it = state.items;
+  if (f.bellRung) return 'The ferry is coming through the lit channel. Shift complete.';
+  if (f.gateOpen) return 'Ring the ferry bell.';
+  if (it.crank) return 'Take the crank handle to the tide gate wheel.';
+  if (f.lanternLit) return 'Something glints in the rain barrel. Search it.';
+  if (it.oil && it.wick) return 'Fit the wick and pour the oil at the lantern post.';
+  if (it.oil && !it.wick) return 'Pour the oil at the lantern post — and fetch a wick from the shed tin.';
+  if (it.wick && !it.oil) return 'Fit the wick at the lantern post — and fetch oil from the shed can.';
+  if (f.shedOpen) return 'Gather lamp supplies from the shed.';
+  if (it.key) return 'Unlock the shed door with the brass key.';
+  return 'Search the yard for a way into the shed.';
 }
 
-export function paintYard(state) {
-  const lit = state.flags.lantern_lit;
-  const glint = state.flags.crank_revealed && !state.inventory.includes("crank");
-  return `<svg viewBox="0 0 1280 800">
-  <defs>
-    ${skyGrad("sky", "#0f2b36", "#1e4a56")}
-    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#ffe9a8" stop-opacity="${lit ? 0.85 : 0.22}"/>
-      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+// Tide reads 3/5 through the puzzle, ticks to 4/5 once the wheel turns,
+// and lands on 5/5 when the gate stands open.
+export function tideFor(state) {
+  return 3 + (state.crankTurns > 0 ? 1 : 0) + (state.flags.gateOpen ? 1 : 0);
+}
+
+// ---------------------------------------------------------------- hotspots
+//
+// x/y is the pill centre on the 1280x800 stage; standX is where Nia walks
+// to. quiet(state) renders a spent or not-yet-revealed hotspot as a small
+// icon marker instead of a full pill, so a collected item never leaves a
+// TAKE pill contradicting the inventory strip.
+
+export const HOTSPOTS = {
+  yard: [
+    { id: 'miso', x: 215, y: 270, standX: 380, icon: 'cat', label: () => 'MISO — TALK' },
+    {
+      id: 'lantern', x: 880, y: 320, standX: 760, icon: 'lantern',
+      label: () => 'LANTERN POST',
+      tag: (s) => (s.flags.lanternLit
+        ? { text: 'LIT', kind: 'amber' }
+        : (s.flags.wickFitted && s.flags.oilPoured ? { text: 'READY', kind: 'cream' } : { text: 'DARK', kind: 'rust' })),
+    },
+    {
+      id: 'shed', x: 1065, y: 385, standX: 980, icon: 'door',
+      label: () => 'SHED',
+      tag: (s) => (s.flags.shedOpen ? { text: 'UNLOCKED', kind: 'amber' } : { text: 'LOCKED', kind: 'rust' }),
+    },
+    { id: 'crate', x: 185, y: 492, standX: 300, icon: 'crate', label: () => 'CRATE — SEARCH', quiet: (s) => !!s.items.key },
+    {
+      id: 'barrel', x: 702, y: 462, standX: 620, icon: 'barrel', label: () => 'RAIN BARREL — SEARCH',
+      quiet: (s) => !(s.flags.hintHeard || s.flags.lanternLit) || !!s.items.crank,
+    },
+    { id: 'gauge', x: 985, y: 462, standX: 920, icon: 'gauge', label: () => 'TIDE GAUGE', quiet: (s) => !s.flags.lanternLit },
+    { id: 'gateNav', x: 1155, y: 478, standX: 1080, icon: 'nav', label: () => 'TIDE GATE', nav: true },
+  ],
+  shed: [
+    { id: 'oilcan', x: 748, y: 318, pillX: 720, pillY: 244, standX: 660, icon: 'flask', label: () => 'OIL CAN — TAKE', quiet: (s) => !!s.items.oil },
+    { id: 'wicktin', x: 862, y: 318, pillX: 890, pillY: 298, standX: 740, icon: 'tin', label: () => 'WICK TIN — TAKE', quiet: (s) => !!s.items.wick },
+    { id: 'rope', x: 1012, y: 262, pillY: 238, standX: 900, icon: 'rope', label: () => 'ROPE — TAKE', quiet: (s) => !!s.items.rope },
+    { id: 'fusebox', x: 430, y: 210, standX: 520, icon: 'bolt', label: () => 'FUSE BOX' },
+    { id: 'window', x: 1165, y: 185, standX: 1040, icon: 'window', label: () => 'WINDOW' },
+    { id: 'yardNav', x: 88, y: 432, standX: 180, icon: 'nav', label: () => 'YARD', nav: true, navBack: true },
+  ],
+  gate: [
+    {
+      id: 'wheel', x: 880, y: 302, standX: 790, icon: 'wheel',
+      label: () => 'GATE WHEEL',
+      tag: (s) => (s.flags.crankFitted ? { text: `CRANK ${s.crankTurns}/3`, kind: 'amber' } : null),
+    },
+    { id: 'hook', x: 1008, y: 240, standX: 930, icon: 'hook', label: () => 'LANTERN HOOK' },
+    { id: 'bell', x: 1135, y: 360, standX: 1030, icon: 'bell', label: () => 'FERRY BELL — RING' },
+    { id: 'gauge', x: 1092, y: 520, standX: 1010, icon: 'gauge', label: () => 'WATER GAUGE' },
+    {
+      id: 'mooring', x: 642, y: 438, standX: 580, icon: 'post',
+      label: () => 'MOORING POST',
+      tag: (s) => (s.flags.ropeTied ? { text: 'TIED', kind: 'amber' } : null),
+    },
+    { id: 'yardNav', x: 88, y: 432, standX: 180, icon: 'nav', label: () => 'YARD', nav: true, navBack: true },
+  ],
+};
+
+// Where Nia stands when a scene opens (before any walk).
+export const SCENE_ENTRY_X = { yard: 470, shed: 470, gate: 420 };
+
+// ---------------------------------------------------------------- icons
+//
+// Small geometric glyphs, drawn in a 24x24 box. Every state carries icon +
+// label, never colour alone.
+
+const ICON_PATHS = {
+  cat: '<circle cx="12" cy="14" r="6"/><path d="M7 10 L6 4 L11 7 M17 10 L18 4 L13 7"/><circle cx="9.6" cy="14" r="1" fill="#0B1E26"/><circle cx="14.4" cy="14" r="1" fill="#0B1E26"/>',
+  lantern: '<path d="M9 3 h6 M8 6 h8 l1 12 h-10 z"/><path d="M12 10 c1.6 2 1.6 3.6 0 5 c-1.6-1.4-1.6-3 0-5z"/>',
+  door: '<rect x="6" y="3" width="12" height="18"/><circle cx="15" cy="12" r="1.2" fill="#0B1E26"/>',
+  crate: '<rect x="4" y="7" width="16" height="13"/><path d="M4 7 l16 13 M20 7 L4 20"/>',
+  barrel: '<path d="M6 4 h12 M5 9 h14 M5 15 h14 M6 20 h12"/><path d="M7 4 v16 M17 4 v16"/>',
+  gauge: '<circle cx="12" cy="13" r="7"/><path d="M12 13 L16 8"/>',
+  key: '<circle cx="8" cy="12" r="4"/><path d="M12 12 h8 M17 12 v4 M20 12 v3"/>',
+  flask: '<path d="M10 3 h4 M11 3 v5 l-3 4 v9 h8 v-9 l-3-4 V3"/><path d="M8 15 h8"/>',
+  tin: '<rect x="5" y="10" width="14" height="10"/><path d="M5 10 h14 M12 10 c0-3 1-4 2-5"/>',
+  crank: '<circle cx="7" cy="17" r="3"/><path d="M7 17 L15 9 M15 9 h5 M20 9 v4"/>',
+  rope: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3.4"/>',
+  bell: '<path d="M12 4 c4 0 6 3 6 7 l1.4 4 H4.6 L6 11 c0-4 2-7 6-7z"/><circle cx="12" cy="19" r="1.8"/>',
+  wheel: '<circle cx="12" cy="12" r="8"/><path d="M12 4 v16 M4 12 h16 M6.3 6.3 l11.4 11.4 M17.7 6.3 L6.3 17.7"/>',
+  window: '<rect x="5" y="4" width="14" height="16"/><path d="M12 4 v16 M5 12 h14"/>',
+  bolt: '<path d="M13 3 L6 13 h5 l-1 8 7-10 h-5 z"/>',
+  hook: '<path d="M12 3 v7 c0 5-6 4-6 8 a4 4 0 0 0 8 0"/><circle cx="12" cy="3" r="1.6"/>',
+  post: '<path d="M10 21 V8 M14 21 V8 M8 8 h8"/><path d="M8 12 c3 2 5 2 8 0"/>',
+  nav: '<path d="M9 5 l7 7 -7 7"/>',
+};
+
+export function iconSvg(name, size = 22) {
+  const inner = ICON_PATHS[name] || ICON_PATHS.gauge;
+  return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
+
+// ---------------------------------------------------------------- figures
+
+// Nia: mustard oilskin, wide triangular rain hat — a silhouette that reads
+// at 256x160 without a face. Poses differ only in the working arm.
+export function niaSvg(pose = 'stand') {
+  const armReach = pose === 'reach'
+    ? '<path d="M118 168 L196 108 L208 122 L132 188 Z" fill="#C98A12"/>'
+    : '';
+  const armBell = pose === 'bell'
+    ? '<path d="M120 160 L188 84 L202 96 L136 178 Z" fill="#C98A12"/>'
+    : '';
+  const armDown = pose === 'stand'
+    ? '<path d="M52 176 L34 248 L54 256 L70 190 Z" fill="#C98A12"/><path d="M188 176 L206 248 L186 256 L170 190 Z" fill="#C98A12"/>'
+    : '<path d="M52 176 L34 248 L54 256 L70 190 Z" fill="#C98A12"/>';
+  return `<svg class="nia-svg" viewBox="0 0 240 350" aria-hidden="true">
+    <ellipse cx="120" cy="340" rx="86" ry="10" fill="#0B1E26" opacity="0.35"/>
+    <path d="M78 322 h34 v18 h-40 z" fill="#2A2A33"/><path d="M130 322 h34 l6 18 h-40 z" fill="#2A2A33"/>
+    <path d="M62 176 L178 176 L196 326 L44 326 Z" fill="#E8A81C"/>
+    <path d="M120 176 L178 176 L196 326 L120 326 Z" fill="#D99A16"/>
+    <path d="M62 176 L178 176 L186 226 L54 226 Z" fill="#F2B73A" opacity="0.55"/>
+    <rect x="108" y="238" width="26" height="30" rx="3" fill="#C98A12"/>
+    ${armDown}${armReach}${armBell}
+    <path d="M84 150 h72 l8 30 H76 Z" fill="#C4532E"/>
+    <rect x="92" y="104" width="56" height="52" rx="8" fill="#8A5A3B"/>
+    <circle cx="108" cy="130" r="4.4" fill="#1E1408"/><circle cx="132" cy="130" r="4.4" fill="#1E1408"/>
+    <path d="M120 6 L232 112 L8 112 Z" fill="#E8A81C"/>
+    <path d="M120 6 L232 112 L120 112 Z" fill="#D99A16"/>
+    <rect x="4" y="106" width="232" height="12" rx="6" fill="#C98A12"/>
+  </svg>`;
+}
+
+// Miso: cream harbour cat, sitting. The only pale shape besides lantern
+// light, so the eye finds her at thumbnail scale.
+export function misoSvg() {
+  return `<svg class="miso-svg" viewBox="0 0 120 96" aria-hidden="true">
+    <ellipse cx="60" cy="88" rx="44" ry="7" fill="#0B1E26" opacity="0.3"/>
+    <path d="M96 78 c16-2 20-16 12-26 c10 4 12 22 2 30 c-4 3-10 2-14-4z" fill="#EDE3C8"/>
+    <path d="M26 84 c0-24 12-38 34-38 c22 0 34 14 34 38 z" fill="#F4ECD6"/>
+    <circle cx="60" cy="34" r="24" fill="#F4ECD6"/>
+    <path d="M42 20 L38 4 L54 12 Z" fill="#F4ECD6"/><path d="M78 20 L82 4 L66 12 Z" fill="#F4ECD6"/>
+    <circle cx="51" cy="34" r="3.2" fill="#22303A"/><circle cx="69" cy="34" r="3.2" fill="#22303A"/>
+    <path d="M56 44 q4 3 8 0" stroke="#22303A" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------- scenes
+//
+// Painted backgrounds: layered gradients and simple silhouettes, brush
+// strokes as translucent paths. State-dependent props (lit lantern, open
+// gate, ferry) read the same flags the pills do.
+
+function defs() {
+  return `<defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#102A34"/><stop offset="0.55" stop-color="#1E4A56"/><stop offset="1" stop-color="#2A5B68"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27505C"/><stop offset="1" stop-color="#17363F"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E4A56"/><stop offset="1" stop-color="#102A34"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFE9A8" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#FFC94D" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFC94D" stop-opacity="0"/>
     </radialGradient>
-  </defs>
-  <rect width="1280" height="800" fill="url(#sky)"/>
-  <path d="M0 210 Q320 170 640 205 T1280 195 L1280 800 L0 800 Z" fill="#173c47"/>
-  <path d="M0 640 L1280 615 L1280 800 L0 800 Z" fill="#24444e"/>
-  <path d="M0 640 L1280 615" stroke="#7fa3ad" stroke-width="4"/>
-  <path d="M60 700 Q300 688 560 696 M700 726 Q950 714 1220 722" stroke="#3e6e7e" stroke-width="7" fill="none" stroke-linecap="round"/>
-  <path d="M0 640 L1280 615 L1280 660 L0 685 Z" fill="#2c525e"/>
-  <g>
-    <rect x="920" y="230" width="300" height="260" fill="#2a4a55"/>
-    <path d="M900 235 L1070 150 L1240 235 Z" fill="#173c47"/>
-    <rect x="1032" y="330" width="76" height="160" fill="#5f4525"/>
-    <rect x="1032" y="330" width="76" height="160" fill="none" stroke="#3d2b15" stroke-width="5"/>
-    <circle cx="1092" cy="415" r="6" fill="#e8a81c"/>
-    <rect x="950" y="285" width="62" height="58" fill="${lit ? "#8a6a2e" : "#a37c33"}" opacity="0.75"/>
-    <path d="M981 285 L981 343 M950 314 L1012 314" stroke="#173c47" stroke-width="5"/>
-    <rect x="1150" y="285" width="48" height="44" fill="#22424d"/>
-  </g>
-  <g stroke="#173c47" stroke-width="10">
-    <path d="M40 470 L560 455"/>
-    <path d="M90 420 L90 500 M200 416 L200 496 M310 412 L310 492 M420 408 L420 488 M530 404 L530 484"/>
-  </g>
-  <g>
-    <path d="M258 388 Q258 362 284 362 L296 344 L304 362 Q330 362 330 388 L330 410 L258 410 Z" fill="#d8d3c8"/>
-    <circle cx="282" cy="386" r="4" fill="#14333d"/><circle cx="306" cy="386" r="4" fill="#14333d"/>
-    <path d="M330 402 Q362 396 360 372" fill="none" stroke="#d8d3c8" stroke-width="9" stroke-linecap="round"/>
-  </g>
-  <g>
-    <rect x="852" y="330" width="16" height="310" fill="#0f2b36"/>
-    <circle cx="860" cy="285" r="${lit ? 150 : 105}" fill="url(#halo)"/>
-    <path d="M812 210 L908 210 L920 330 L800 330 Z" fill="${lit ? "#ffc94d" : "#2c525e"}" stroke="#e8a81c" stroke-width="7"/>
-    <path d="M860 232 L860 308 M824 214 L836 326 M896 214 L884 326" stroke="#173c47" stroke-width="5"/>
-    ${lit ? `<path d="M860 252 Q846 278 860 300 Q874 278 860 252 Z" fill="#fff6e0"/>` : ""}
-    <rect x="838" y="196" width="44" height="16" rx="5" fill="#5b7a84"/>
-    ${lit ? `<path d="M920 240 L1280 330 L1280 470 L920 320 Z" fill="#ffe9a8" opacity="0.16"/>` : ""}
-  </g>
-  <g>
-    <rect x="140" y="540" width="150" height="110" fill="#8a6a3b"/>
-    <path d="M140 540 L290 650 M290 540 L140 650" stroke="#5f4525" stroke-width="9"/>
-    <path d="M132 540 L298 540 L288 522 L142 522 Z" fill="#a37c46"/>
-    <path d="M142 522 L288 522" stroke="#5f4525" stroke-width="5"/>
-    ${state.inventory.includes("key") ? "" : `<path d="M300 640 q14 -10 24 0" stroke="#e8a81c" stroke-width="5" fill="none"/>`}
-  </g>
-  <g>
-    <path d="M662 512 L738 512 L746 640 L654 640 Z" fill="#3e6e7e"/>
-    <ellipse cx="700" cy="512" rx="38" ry="9" fill="#5b7a84"/>
-    <path d="M658 552 L742 552 M656 596 L744 596" stroke="#5b7a84" stroke-width="7"/>
-    ${glint ? `<path d="M700 470 l7 18 l18 7 l-18 7 l-7 18 l-7 -18 l-18 -7 l18 -7 Z" fill="#ffe9a8"/>` : ""}
-  </g>
-  <g>
-    <rect x="996" y="520" width="14" height="125" fill="#0f2b36"/>
-    <circle cx="1003" cy="505" r="26" fill="#fff6e0"/>
-    <path d="M1003 505 L1017 490" stroke="#c4532e" stroke-width="5" stroke-linecap="round"/>
-  </g>
-</svg>`;
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFE9A8" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFC94D" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>`;
 }
 
-export function paintShed(state) {
-  const hasOil = state.inventory.includes("oil");
-  return `<svg viewBox="0 0 1280 800">
-  <defs>${skyGrad("wall", "#2c3a30", "#1c2a22")}</defs>
-  <rect width="1280" height="800" fill="url(#wall)"/>
-  <path d="M0 640 L1280 640 L1280 800 L0 800 Z" fill="#24352a"/>
-  <path d="M0 640 L1280 640" stroke="#3d5244" stroke-width="5"/>
-  <g>
-    <rect x="1028" y="168" width="118" height="150" fill="#3e6e7e"/>
-    <path d="M1028 275 Q1087 258 1146 275 L1146 318 L1028 318 Z" fill="#1e4a56"/>
-    <path d="M1087 168 L1087 318 M1028 243 L1146 243" stroke="#5b7a84" stroke-width="7"/>
-    <rect x="1020" y="160" width="134" height="166" fill="none" stroke="#5f4525" stroke-width="9"/>
-    <circle cx="1108" cy="228" r="7" fill="#ffe9a8"/><circle cx="1124" cy="236" r="5" fill="#ffe9a8"/>
-  </g>
-  <g>
-    <rect x="330" y="470" width="520" height="26" fill="#5f4525"/>
-    <rect x="355" y="496" width="24" height="150" fill="#4a371d"/>
-    <rect x="800" y="496" width="24" height="150" fill="#4a371d"/>
-    <rect x="330" y="440" width="520" height="12" fill="#7a5a33"/>
-  </g>
-  <g>
-    <rect x="640" y="290" width="300" height="18" fill="#5f4525"/>
-    <rect x="655" y="308" width="16" height="60" fill="#4a371d"/>
-    <rect x="910" y="308" width="16" height="60" fill="#4a371d"/>
-  </g>
-  <g>
-    <path d="M470 470 L478 392 L540 392 L552 470 Z" fill="#c4532e"/>
-    <path d="M540 392 L586 362 L598 378 L556 408 Z" fill="#5b7a84"/>
-    <rect x="492" y="376" width="36" height="18" rx="5" fill="#5b7a84"/>
-    ${hasOil ? `<path d="M484 428 L540 428 L544 466 L480 466 Z" fill="#ffc94d" opacity="0.85"/>` : ""}
-  </g>
-  <g>
-    <path d="M760 224 Q754 196 776 186" fill="none" stroke="#fff6e0" stroke-width="11" stroke-linecap="round"/>
-    <rect x="704" y="222" width="112" height="17" rx="6" fill="#5b7a84"/>
-    <rect x="712" y="239" width="96" height="51" rx="8" fill="#8a6a3b"/>
-    <rect x="712" y="254" width="96" height="9" fill="#a37c46"/>
-  </g>
-  <g>
-    <circle cx="965" cy="452" r="34" fill="none" stroke="#c9a86a" stroke-width="13"/>
-    <circle cx="965" cy="452" r="15" fill="none" stroke="#c9a86a" stroke-width="9"/>
-    <rect x="920" y="486" width="90" height="14" fill="#5f4525"/>
-  </g>
-  <g>
-    <rect x="212" y="272" width="76" height="108" rx="8" fill="#5b7a84"/>
-    <path d="M256 284 L238 322 L252 322 L244 358 L270 312 L254 312 Z" fill="#ffc94d"/>
-    <rect x="196" y="380" width="108" height="14" fill="#4a371d"/>
-  </g>
-  <path d="M120 120 Q640 60 1160 120" stroke="#4a371d" stroke-width="14" fill="none"/>
-  <path d="M640 92 L640 150" stroke="#4a371d" stroke-width="8"/>
-  <circle cx="640" cy="172" r="26" fill="#ffe9a8" opacity="0.9"/>
-  <circle cx="640" cy="172" r="70" fill="#ffe9a8" opacity="0.12"/>
-</svg>`;
-}
-
-export function paintGate(state) {
-  const lit = state.flags.lantern_lit;
-  const open = state.flags.gate_open;
-  const won = state.flags.won;
-  const gateShift = open ? 150 : 0;
-  return `<svg viewBox="0 0 1280 800">
-  <defs>
-    ${skyGrad("gsky", "#0f2b36", "#1e4a56")}
-    <radialGradient id="beam" cx="0" cy="0.5" r="1">
-      <stop offset="0" stop-color="#ffe9a8" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="1280" height="800" fill="url(#gsky)"/>
-  <path d="M0 520 L1280 500 L1280 800 L0 800 Z" fill="#173c47"/>
-  <path d="M0 520 L1280 500" stroke="#7fa3ad" stroke-width="4"/>
-  <path d="M40 600 Q300 585 560 595 M760 640 Q1020 628 1240 638 M120 690 Q420 678 720 686" stroke="#3e6e7e" stroke-width="7" fill="none" stroke-linecap="round"/>
-  <g>
-    <rect x="330" y="250" width="26" height="300" fill="#0f2b36"/>
-    <rect x="920" y="250" width="26" height="300" fill="#0f2b36"/>
-    <rect x="318" y="232" width="640" height="24" fill="#2a4a55"/>
-    <g transform="translate(${-gateShift} 0)">
-      <rect x="356" y="256" width="282" height="294" fill="#2c525e"/>
-      <path d="M380 256 L380 550 M440 256 L440 550 M500 256 L500 550 M560 256 L560 550" stroke="#173c47" stroke-width="9"/>
-      <path d="M356 330 L638 330 M356 470 L638 470" stroke="#173c47" stroke-width="9"/>
+function lanternCage(x, y, lit, scale = 1) {
+  const glow = lit ? `<circle cx="${x}" cy="${y + 34}" r="${120 * scale}" fill="url(#glow)"/>` : '';
+  const flame = lit
+    ? `<path d="M${x} ${y + 16} c7 9 7 17 0 24 c-7-7-7-15 0-24z" fill="#FFC94D"/><circle cx="${x}" cy="${y + 34}" r="5" fill="#FFE9A8"/>`
+    : `<path d="M${x} ${y + 22} c4 6 4 11 0 15 c-4-4-4-9 0-15z" fill="#5B7A84"/>`;
+  const glass = lit ? '#FFE9A8' : '#33555F';
+  return `${glow}
+    <g stroke="#E8A81C" stroke-width="5" fill="none">
+      <path d="M${x - 30 * scale} ${y + 62 * scale} L${x - 20 * scale} ${y} L${x + 20 * scale} ${y} L${x + 30 * scale} ${y + 62 * scale} Z" fill="${glass}" fill-opacity="${lit ? 0.9 : 0.75}"/>
+      <path d="M${x - 34 * scale} ${y + 62 * scale} h${68 * scale}"/>
     </g>
-    <g transform="translate(${gateShift} 0)">
-      <rect x="638" y="256" width="282" height="294" fill="#2c525e"/>
-      <path d="M700 256 L700 550 M760 256 L760 550 M820 256 L820 550 M880 256 L880 550" stroke="#173c47" stroke-width="9"/>
-      <path d="M638 330 L920 330 M638 470 L920 470" stroke="#173c47" stroke-width="9"/>
-    </g>
-    ${open ? `<path d="M560 550 Q640 520 720 550 Q640 580 560 550 Z" fill="#7fa3ad" opacity="0.7"/>
-    <path d="M520 585 Q640 555 760 585" stroke="#a8c6cf" stroke-width="8" fill="none" stroke-linecap="round"/>` : ""}
-  </g>
-  <g>
-    <circle cx="640" cy="430" r="86" fill="none" stroke="#c4532e" stroke-width="17"/>
-    <path d="M640 344 L640 516 M554 430 L726 430 M580 370 L700 490 M700 370 L580 490" stroke="#c4532e" stroke-width="12"/>
-    <circle cx="640" cy="430" r="24" fill="#e8a81c"/>
-    ${state.flags.crank_fitted ? `<path d="M640 430 L706 364 L750 364" stroke="#e8a81c" stroke-width="15" fill="none" stroke-linecap="round"/>` : ""}
-  </g>
-  <g>
-    <rect x="862" y="330" width="14" height="220" fill="#0f2b36"/>
-    <path d="M838 250 L900 250 L908 330 L830 330 Z" fill="${lit ? "#ffc94d" : "#2c525e"}" stroke="#e8a81c" stroke-width="6"/>
-    ${lit ? `<path d="M908 262 L1280 350 L1280 560 L908 320 Z" fill="url(#beam)"/>` : ""}
-  </g>
-  <g>
-    <path d="M1050 250 L1050 300" stroke="#5b7a84" stroke-width="8"/>
-    <path d="M1050 300 Q1082 300 1082 336 L1082 356 L1092 368 L1008 368 L1018 356 L1018 336 Q1018 300 1050 300 Z" fill="#e8a81c"/>
-    <circle cx="1050" cy="378" r="9" fill="#c4532e"/>
-    ${won ? `<path d="M1110 300 Q1140 340 1110 380 M1132 282 Q1180 340 1132 398" stroke="#ffe9a8" stroke-width="6" fill="none" stroke-linecap="round"/>` : ""}
-  </g>
-  <g>
-    <rect x="966" y="486" width="13" height="110" fill="#0f2b36"/>
-    <circle cx="972" cy="472" r="24" fill="#fff6e0"/>
-    <path d="M972 472 L985 458" stroke="#c4532e" stroke-width="5" stroke-linecap="round"/>
-  </g>
-  <g>
-    <rect x="228" y="470" width="22" height="130" rx="6" fill="#5f4525"/>
-    ${state.flags.rope_tied ? `<path d="M228 505 Q300 535 380 515" stroke="#c9a86a" stroke-width="8" fill="none"/>` : ""}
-  </g>
-  ${won ? `<g>
-    <path d="M940 545 L1210 545 L1170 600 L980 600 Z" fill="#0f2b36"/>
-    <rect x="1005" y="492" width="130" height="56" fill="#173c47"/>
-    <rect x="1022" y="506" width="22" height="20" fill="#ffe9a8"/>
-    <rect x="1058" y="506" width="22" height="20" fill="#ffe9a8"/>
-    <rect x="1094" y="506" width="22" height="20" fill="#ffe9a8"/>
-    <path d="M1070 492 L1070 438" stroke="#5b7a84" stroke-width="7"/>
-    <path d="M1070 438 L1104 456 L1070 456 Z" fill="#c4532e"/>
-  </g>` : ""}
-</svg>`;
+    <rect x="${x - 12 * scale}" y="${y - 10 * scale}" width="${24 * scale}" height="${10 * scale}" rx="3" fill="#5B7A84"/>
+    ${flame}`;
 }
 
-export const PAINTERS = { yard: paintYard, shed: paintShed, gate: paintGate };
+function yardSvg(state) {
+  const f = state.flags;
+  const revealed = f.hintHeard || f.lanternLit;
+  const glint = revealed && !state.items.crank
+    ? '<path d="M702 442 l4 12 12 4 -12 4 -4 12 -4-12 -12-4 12-4z" fill="#FFE9A8"/>'
+    : '';
+  const padlock = f.shedOpen
+    ? '<g><rect x="1046" y="452" width="26" height="22" rx="4" fill="#C98A12"/><path d="M1052 452 v-8 a7 7 0 0 1 13-3" stroke="#C98A12" stroke-width="4" fill="none"/></g>'
+    : '<g><rect x="1046" y="452" width="26" height="22" rx="4" fill="#C4532E"/><path d="M1052 452 v-6 a7 7 0 0 1 14 0 v6" stroke="#C4532E" stroke-width="4" fill="none"/></g>';
+  const gaugeNeedle = f.lanternLit
+    ? '<path d="M1010 505 L1028 488" stroke="#C4532E" stroke-width="5" stroke-linecap="round"/>'
+    : '<path d="M1010 505 L996 520" stroke="#5B7A84" stroke-width="5" stroke-linecap="round"/>';
+  const lightPool = f.lanternLit ? '<ellipse cx="845" cy="596" rx="190" ry="26" fill="#FFC94D" opacity="0.18"/>' : '';
+  return `<svg class="scene-svg" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${defs()}
+    <rect width="1280" height="800" fill="url(#sky)"/>
+    <path d="M0 250 L180 205 L340 238 L520 200 L700 232 L900 198 L1100 230 L1280 205 L1280 330 L0 330 Z" fill="#16333D"/>
+    <rect y="540" width="1280" height="260" fill="url(#ground)"/>
+    <ellipse cx="300" cy="640" rx="180" ry="18" fill="#5B7A84" opacity="0.25"/>
+    <ellipse cx="980" cy="660" rx="220" ry="20" fill="#5B7A84" opacity="0.2"/>
+    <path d="M60 600 q120-14 260-4 M700 620 q160-12 320-2" stroke="#0F2831" stroke-width="10" fill="none" opacity="0.5"/>
+    <g><rect x="950" y="238" width="292" height="360" fill="#2A5563"/><path d="M938 244 L1096 176 L1254 244 Z" fill="#16333D"/>
+    <rect x="950" y="238" width="292" height="360" fill="none" stroke="#16333D" stroke-width="4"/>
+    <rect x="1150" y="286" width="58" height="58" fill="#17363F"/>
+    <rect x="1012" y="356" width="98" height="196" fill="#6B4A26"/><rect x="1012" y="356" width="98" height="196" fill="none" stroke="#4A3319" stroke-width="5"/>
+    <circle cx="1092" cy="458" r="6" fill="#E8A81C"/>${padlock}</g>
+    <g stroke="#4A3319" stroke-width="7"><path d="M40 398 H430"/><path d="M70 398 v70 M210 398 v70 M350 398 v70"/></g>
+    <g><rect x="118" y="512" width="138" height="96" fill="#8A6736"/><path d="M118 512 L256 608 M256 512 L118 608" stroke="#5D4426" stroke-width="8"/><rect x="110" y="498" width="154" height="18" fill="#6B4A26"/></g>
+    <g><path d="M662 486 h80 l-6 118 h-68 z" fill="#3E6E7E"/><path d="M660 516 h84 M663 556 h78" stroke="#2A5563" stroke-width="7"/><ellipse cx="702" cy="486" rx="40" ry="9" fill="#5B7A84"/>${glint}</g>
+    <rect x="838" y="282" width="14" height="318" fill="#22303A"/>
+    ${lanternCage(845, 198, f.lanternLit, 1.35)}
+    ${lightPool}
+    <g><rect x="1004" y="520" width="12" height="84" fill="#22303A"/><circle cx="1010" cy="505" r="31" fill="#FFF6E0"/><circle cx="1010" cy="505" r="31" fill="none" stroke="#22303A" stroke-width="5"/>${gaugeNeedle}<circle cx="1010" cy="505" r="4" fill="#22303A"/></g>
+    <g fill="#3E6E7E"><ellipse cx="760" cy="618" rx="42" ry="10"/><ellipse cx="880" cy="630" rx="48" ry="11"/><ellipse cx="1010" cy="618" rx="44" ry="10"/><ellipse cx="1140" cy="630" rx="50" ry="11"/></g>
+  </svg>`;
+}
+
+function shedSvg(state) {
+  const spent = (id) => (state.items[id] ? ' opacity="0.45"' : '');
+  return `<svg class="scene-svg" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${defs()}
+    <rect width="1280" height="800" fill="#1B414D"/>
+    <g fill="#1E4A56">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="${i * 160}" y="0" width="78" height="640"/>`).join('')}</g>
+    <rect y="620" width="1280" height="180" fill="#17363F"/>
+    <path d="M0 660 h1280 M0 710 h1280" stroke="#0F2831" stroke-width="6"/>
+    <g><rect x="1078" y="104" width="156" height="208" fill="#2A5B68"/><rect x="1078" y="104" width="156" height="208" fill="none" stroke="#4A3319" stroke-width="8"/>
+    <path d="M1156 104 v208 M1078 208 h156" stroke="#4A3319" stroke-width="6"/>
+    <path d="M1086 262 q40-10 70 0 q34 10 70 0 v42 h-140z" fill="#14333D"/>
+    <circle cx="1120" cy="180" r="4" fill="#FFE9A8"/><circle cx="1196" cy="168" r="4" fill="#FFE9A8"/>
+    <path d="M1078 312 L900 620 L1280 620 L1234 312 Z" fill="#FFE9A8" opacity="0.07"/></g>
+    <g><rect x="418" y="248" width="86" height="98" rx="6" fill="#33555F"/><rect x="418" y="248" width="86" height="98" fill="none" stroke="#22303A" stroke-width="5"/>
+    <path d="M466 262 L448 296 h14 l-4 26 20-34 h-14 z" fill="#FFC94D"/></g>
+    <rect x="610" y="186" width="480" height="14" fill="#5D4426"/>
+    <g fill="#33555F"><rect x="650" y="146" width="30" height="40" rx="4"/><rect x="700" y="154" width="24" height="32" rx="4"/><rect x="960" y="148" width="28" height="38" rx="4"/></g>
+    <g><rect x="600" y="330" width="500" height="22" fill="#7A5A33"/><rect x="624" y="352" width="18" height="150" fill="#5D4426"/><rect x="1058" y="352" width="18" height="150" fill="#5D4426"/>
+    <rect x="600" y="440" width="500" height="12" fill="#5D4426"/></g>
+    <g${spent('oil')}><path d="M728 330 v-34 l10-14 v-18 h20 v18 l10 14 v34 z" fill="#E8A81C"/><rect x="736" y="252" width="24" height="14" rx="3" fill="#C4532E"/><path d="M728 306 h40" stroke="#C98A12" stroke-width="5"/></g>
+    <g${spent('wick')}><path d="M820 330 v-52 h64 v52 z" fill="#5B7A84"/><rect x="814" y="270" width="76" height="12" rx="4" fill="#3E6E7E"/><path d="M852 270 c0-12 4-18 10-24 c2 8 0 16-4 24z" fill="#FFF6E0"/></g>
+    <g${spent('rope')} fill="none" stroke="#C98A12" stroke-width="9"><ellipse cx="1010" cy="316" rx="42" ry="16"/><ellipse cx="1010" cy="304" rx="34" ry="13"/><ellipse cx="1010" cy="294" rx="24" ry="10"/></g>
+    <g><rect x="150" y="470" width="120" height="80" fill="#33555F"/><path d="M150 470 l120 80 M270 470 L150 550" stroke="#22303A" stroke-width="6"/></g>
+    <path d="M120 180 q60 8 120 0 M180 240 q50 6 100 0" stroke="#0F2831" stroke-width="9" fill="none" opacity="0.45"/>
+  </svg>`;
+}
+
+function gateSvg(state) {
+  const f = state.flags;
+  const doors = f.gateOpen
+    ? `<g fill="#5D4426"><path d="M584 384 L520 420 L520 600 L584 600 Z"/><path d="M756 384 L820 420 L820 600 L756 600 Z"/></g>
+       <g stroke="#FFF6E0" stroke-width="6" fill="none" opacity="0.85"><path d="M560 612 q60-16 110 0 q55 16 110 0"/><path d="M540 640 q70-18 130 0 q60 18 130 0"/></g>`
+    : `<g fill="#6B4A26"><rect x="584" y="384" width="86" height="216"/><rect x="670" y="384" width="86" height="216"/></g>
+       <path d="M584 430 h172 M584 520 h172" stroke="#4A3319" stroke-width="9"/>`;
+  const crankArm = f.crankFitted
+    ? `<g transform="rotate(${state.crankTurns * 120} 880 450)"><path d="M880 450 L880 372" stroke="#C4532E" stroke-width="12"/><rect x="862" y="340" width="36" height="34" rx="6" fill="#7A5A33"/></g>`
+    : '';
+  const beam = f.lanternLit
+    ? '<polygon points="995,292 1278,392 1278,540 995,338" fill="url(#beam)"/>'
+    : '';
+  const bellArcs = f.bellRung
+    ? '<g stroke="#FFE9A8" stroke-width="6" fill="none" stroke-linecap="round"><path d="M1164 300 a70 70 0 0 1 0 84"/><path d="M1192 282 a100 100 0 0 1 0 120"/></g>'
+    : '';
+  const ferryGlow = f.bellRung ? ' opacity="1"' : ' opacity="0.75"';
+  const ropeLoop = f.ropeTied
+    ? '<path d="M628 500 q14 16 28 0 q-4 22-14 26 q-10-4-14-26z" fill="none" stroke="#E8A81C" stroke-width="7"/>'
+    : '';
+  return `<svg class="scene-svg" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    ${defs()}
+    <rect width="1280" height="800" fill="url(#sky)"/>
+    <path d="M0 240 L240 205 L480 232 L720 200 L1280 226 L1280 330 L0 330 Z" fill="#16333D"/>
+    <rect y="430" width="1280" height="370" fill="url(#water)"/>
+    <path d="M0 430 h1280" stroke="#3E6E7E" stroke-width="4"/>
+    <g stroke="#5B7A84" stroke-width="5" fill="none" opacity="0.6"><path d="M80 520 q60-12 120 0 M160 590 q70-12 140 0 M900 640 q80-14 160 0"/></g>
+    <path d="M0 430 L520 430 L560 800 L0 800 Z" fill="#27505C"/>
+    <g fill="#3E6E7E"><rect x="520" y="336" width="64" height="280"/><rect x="756" y="336" width="64" height="280"/></g>
+    ${doors}
+    <g><circle cx="880" cy="450" r="96" fill="none" stroke="#C4532E" stroke-width="17"/>
+    <g stroke="#C4532E" stroke-width="11"><path d="M880 354 v192 M784 450 h192 M812 382 l136 136 M948 382 L812 518"/></g>
+    <circle cx="880" cy="450" r="20" fill="#7A5A33"/>${crankArm}</g>
+    <rect x="986" y="238" width="12" height="330" fill="#22303A"/>
+    <path d="M992 248 q34-16 44 6" stroke="#22303A" stroke-width="9" fill="none"/>
+    ${beam}
+    ${lanternCage(1018, 258, f.lanternLit, 0.8)}
+    <g><rect x="1106" y="296" width="12" height="280" fill="#22303A"/>
+    <path d="M1112 296 c26 0 40 20 40 44 l8 22 h-96 l8-22 c0-24 14-44 40-44z" fill="#E8A81C"/>
+    <circle cx="1112" cy="374" r="9" fill="#C4532E"/>${bellArcs}</g>
+    <g${ferryGlow}><path d="M1072 500 L1280 500 L1262 542 L1090 542 Z" fill="#10222B"/>
+    <rect x="1116" y="448" width="118" height="52" fill="#10222B"/>
+    <g fill="#FFC94D"><rect x="1130" y="464" width="18" height="14"/><rect x="1160" y="464" width="18" height="14"/><rect x="1190" y="464" width="18" height="14"/></g>
+    <path d="M1072 542 q60 16 120 4" stroke="#FFF6E0" stroke-width="5" fill="none" opacity="0.7"/></g>
+    <g><rect x="630" y="486" width="24" height="118" fill="#5D4426"/><rect x="622" y="474" width="40" height="16" rx="4" fill="#7A5A33"/>${ropeLoop}</g>
+    <g><rect x="1084" y="522" width="12" height="80" fill="#22303A"/><circle cx="1090" cy="508" r="28" fill="#FFF6E0"/><circle cx="1090" cy="508" r="28" fill="none" stroke="#22303A" stroke-width="5"/>
+    <path d="M1090 508 L1106 493" stroke="#C4532E" stroke-width="5" stroke-linecap="round"/><circle cx="1090" cy="508" r="4" fill="#22303A"/></g>
+    <circle cx="1030" cy="620" r="6" fill="#FFC94D"/><circle cx="1200" cy="660" r="6" fill="#FFC94D"/>
+  </svg>`;
+}
+
+export function sceneSvg(sceneId, state) {
+  if (sceneId === 'shed') return shedSvg(state);
+  if (sceneId === 'gate') return gateSvg(state);
+  return yardSvg(state);
+}

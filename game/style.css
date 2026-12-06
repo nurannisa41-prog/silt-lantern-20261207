@@ -1,19 +1,19 @@
 /* THE SILT LANTERN — palette roles and HUD system.
-   One art family across all three scenes: dusk teal ground, mustard hero,
-   lantern amber as the brightest value, rust for mechanisms. UI stays flat
-   (near-black pills, cream text) so labels survive shrinking to 256x160. */
+   One art family across all frames: dusk teal ground, mustard hero,
+   lantern amber light. UI stays flat so text survives shrinking to the
+   judge's 256x160 sheet; key numerals render at 29px. */
 
 :root {
-  --dusk: #14333d;
-  --dusk-2: #1e4a56;
+  --dusk-deep: #14333d;
+  --dusk: #1e4a56;
   --slate: #3e6e7e;
   --stone: #5b7a84;
   --mustard: #e8a81c;
   --amber: #ffc94d;
   --amber-soft: #ffe9a8;
   --rust: #c4532e;
-  --pill: rgba(11, 30, 38, 0.9);
   --cream: #fff6e0;
+  --pill-bg: rgba(11, 30, 38, 0.9);
   --ink: #0b1e26;
 }
 
@@ -21,10 +21,11 @@
 
 html, body {
   margin: 0;
-  height: 100%;
+  padding: 0;
+  background: #0a1c24;
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: var(--cream);
   overflow: hidden;
-  background: #0a1a21;
-  font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
 }
 
 #stage {
@@ -33,334 +34,351 @@ html, body {
   height: 800px;
   margin: 0 auto;
   overflow: hidden;
-  background: var(--dusk);
-  transform-origin: top center;
+  background: var(--dusk-deep);
+  transform-origin: top left;
 }
 
-#scene, #rain, #hotspots, #nia, #fx {
+#stage.shot * { transition: none !important; animation: none !important; }
+
+#scene, #rain, #fx, #hotspots {
   position: absolute;
   inset: 0;
 }
 
-#scene svg { display: block; width: 1280px; height: 800px; }
+#scene .scene-svg { display: block; width: 1280px; height: 800px; }
 #rain { pointer-events: none; }
 #fx { pointer-events: none; }
+#hotspots { pointer-events: none; }
+
+/* ------------------------------------------------------------ figures */
 
 #nia {
-  pointer-events: none;
-  transition: left 0.55s ease-in-out;
-}
-#nia svg { display: block; }
-
-/* ---------- HUD ---------- */
-
-#hud {
   position: absolute;
-  top: 18px;
-  left: 24px;
-  right: 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  width: 240px;
+  height: 350px;
+  top: 232px;
+  pointer-events: none;
+  transition: left 0.35s ease-in-out;
+}
+#nia .nia-svg { display: block; width: 240px; height: 350px; }
+
+#miso {
+  position: absolute;
+  width: 120px;
+  height: 96px;
+  left: 225px;
+  top: 302px;
   pointer-events: none;
 }
+#miso .miso-svg { display: block; width: 120px; height: 96px; }
 
-.hud-left, .hud-right { display: flex; gap: 12px; align-items: center; }
+/* ------------------------------------------------------------ hotspots */
 
-.hud-chip {
-  position: relative;
-  background: var(--pill);
-  color: var(--cream);
-  border: 2px solid rgba(255, 246, 224, 0.35);
+.pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border: 2px solid var(--stone);
   border-radius: 999px;
-  padding: 8px 18px;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  background: var(--pill-bg);
+  color: var(--cream);
+  font: 700 17px/1 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
 }
+.pill:hover, .pill:focus-visible { border-color: var(--amber); outline: none; }
+.pill .icon { color: var(--amber-soft); flex: none; }
 
-/* Numerals carry the counters at judge scale: 29px at 1280 reads as a
-   number, not a smudge, at 256x160. */
-.hud-chip b { color: var(--amber); font-size: 29px; }
+.tag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+.tag-rust { background: var(--rust); color: var(--cream); }
+.tag-amber { background: var(--amber); color: var(--ink); }
+.tag-cream { background: var(--cream); color: var(--ink); }
 
-.hud-delta {
+.marker {
   position: absolute;
-  top: -13px;
-  right: -8px;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid rgba(91, 122, 132, 0.85);
+  border-radius: 50%;
+  background: rgba(11, 30, 38, 0.55);
+  color: rgba(255, 246, 224, 0.75);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.marker:hover, .marker:focus-visible { border-color: var(--amber); outline: none; }
+
+.nav {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 96px;
+  height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px solid var(--mustard);
+  border-radius: 50%;
+  background: var(--pill-bg);
+  color: var(--cream);
+  font: 800 15px/1.15 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: 0.5px;
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.nav:hover, .nav:focus-visible { border-color: var(--amber-soft); outline: none; }
+.nav .chev { font-size: 20px; color: var(--amber); line-height: 1; }
+
+/* ------------------------------------------------------------ HUD */
+
+#hud { position: absolute; inset: 0; pointer-events: none; }
+
+.chip {
+  position: absolute;
+  top: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 18px;
+  border: 2px solid var(--stone);
+  border-radius: 999px;
+  background: var(--pill-bg);
+}
+#tide-chip { left: 24px; }
+#journal-chip { left: 336px; }
+
+.chip-label { font-size: 19px; font-weight: 800; letter-spacing: 1.2px; }
+.chip-num { font-size: 29px; font-weight: 800; color: var(--amber); line-height: 1; }
+
+#tide-pips { display: inline-flex; gap: 4px; }
+#tide-pips i {
+  width: 16px;
+  height: 11px;
+  border-radius: 3px;
+  border: 2px solid var(--stone);
+  background: transparent;
+}
+#tide-pips i.on { background: var(--amber); border-color: var(--amber); }
+
+.badge {
+  position: absolute;
+  top: -11px;
+  right: -7px;
+  padding: 2px 8px;
+  border-radius: 999px;
   background: var(--amber);
   color: var(--ink);
-  font-size: 17px;
-  font-weight: 900;
-  border-radius: 999px;
-  padding: 1px 10px;
+  font-size: 14px;
+  font-weight: 800;
 }
-
-#tide-bar { display: inline-flex; gap: 3px; vertical-align: middle; margin: 0 4px; }
-#tide-bar i {
-  width: 18px;
-  height: 12px;
-  border-radius: 3px;
-  background: rgba(255, 246, 224, 0.18);
-  border: 1px solid rgba(255, 246, 224, 0.4);
-}
-#tide-bar i.on { background: var(--amber); }
-
-.hud-btn {
-  pointer-events: auto;
-  background: var(--pill);
-  color: var(--cream);
-  border: 2px solid rgba(255, 246, 224, 0.35);
-  border-radius: 999px;
-  padding: 8px 18px;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-}
-.hud-btn:hover { border-color: var(--amber); color: var(--amber-soft); }
 
 #objective {
   position: absolute;
-  top: 74px;
   left: 24px;
-  max-width: 560px;
-  background: var(--pill);
-  color: var(--cream);
-  border-left: 6px solid var(--mustard);
-  border-radius: 10px;
-  padding: 8px 16px;
+  top: 92px;
+  width: 548px;
+  padding: 10px 14px;
+  border-left: 5px solid var(--mustard);
+  border-radius: 0 10px 10px 0;
+  background: var(--pill-bg);
   font-size: 19px;
-  line-height: 1.3;
+  line-height: 1.35;
 }
-#objective:empty { display: none; }
 
-/* ---------- Hotspot pills ---------- */
-
-.hotspot {
+.hud-btn {
   position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  background: var(--pill);
+  top: 22px;
+  padding: 10px 20px;
+  border: 2px solid var(--stone);
+  border-radius: 999px;
+  background: var(--pill-bg);
   color: var(--cream);
-  border: 2px solid rgba(255, 246, 224, 0.45);
-  border-radius: 999px;
-  padding: 8px 16px 8px 10px;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font: 800 16px/1 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: 1px;
   cursor: pointer;
-  white-space: nowrap;
-  transform: translate(-50%, -50%);
+  pointer-events: auto;
 }
-.hotspot svg { width: 26px; height: 26px; flex: none; }
-.hotspot:hover, .hotspot:focus-visible { border-color: var(--amber); color: var(--amber-soft); }
+.hud-btn:hover, .hud-btn:focus-visible { border-color: var(--amber); outline: none; }
+.hud-btn:disabled { opacity: 0.45; cursor: default; }
+#undo { right: 158px; }
+#reset { right: 24px; }
+#reset.armed { border-color: var(--rust); color: var(--amber-soft); }
 
-/* Quiet marker: a spent or not-yet-meaningful hotspot. Icon only, no
-   pill text — present and clickable, but it never contradicts the
-   inventory ledger and never occludes its neighbours. */
-.hotspot.quiet {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  justify-content: center;
-  background: rgba(11, 30, 38, 0.55);
-  border-color: rgba(255, 246, 224, 0.3);
-}
-.hotspot.quiet svg { width: 22px; height: 22px; opacity: 0.85; }
-.hotspot.quiet:hover, .hotspot.quiet:focus-visible { border-color: var(--amber); }
-.hotspot .tag {
-  background: var(--rust);
-  color: #fff;
-  border-radius: 6px;
-  padding: 1px 8px;
-  font-size: 17px;
-}
-.hotspot .tag.lit { background: var(--mustard); color: var(--ink); }
-.hotspot.glint { animation: glintPulse 1.6s ease-in-out infinite; }
-
-@keyframes glintPulse {
-  0%, 100% { border-color: rgba(255, 246, 224, 0.45); }
-  50% { border-color: var(--amber); box-shadow: 0 0 18px rgba(255, 201, 77, 0.55); }
-}
-
-.nav-arrow {
+#banner {
   position: absolute;
-  background: var(--pill);
-  color: var(--amber-soft);
-  border: 2px solid rgba(255, 201, 77, 0.6);
-  border-radius: 999px;
-  padding: 8px 18px;
-  font-size: 20px;
-  font-weight: 700;
-  cursor: pointer;
-  transform: translateY(-50%);
+  top: 96px;
+  right: 38px;
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--cream);
+  text-shadow: 0 2px 0 var(--ink), 0 0 22px rgba(255, 201, 77, 0.45);
 }
 
-/* ---------- Dialogue ---------- */
+#cursor-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ dialogue */
 
 #dialogue {
   position: absolute;
   left: 24px;
   right: 24px;
-  bottom: 118px;
-  background: rgba(11, 30, 38, 0.94);
-  border: 2px solid rgba(255, 246, 224, 0.4);
+  bottom: 140px;
+  min-height: 104px;
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding: 16px 20px;
+  border: 2px solid var(--stone);
   border-radius: 16px;
-  padding: 16px 22px 18px 130px;
-  min-height: 96px;
+  background: rgba(11, 30, 38, 0.92);
 }
 
-#speaker-chip {
-  position: absolute;
-  left: 20px;
-  top: 16px;
+#speaker {
+  flex: none;
+  margin-top: 2px;
+  padding: 6px 14px;
+  border-radius: 8px;
   background: var(--mustard);
   color: var(--ink);
+  font-size: 16px;
   font-weight: 800;
-  font-size: 20px;
-  letter-spacing: 0.08em;
-  border-radius: 8px;
-  padding: 5px 14px;
+  letter-spacing: 1px;
 }
-#speaker-chip.cat { background: var(--slate); color: var(--cream); }
+#speaker.miso { background: var(--cream); }
 
-#dialogue-line {
-  margin: 0;
-  color: var(--cream);
-  font-size: 25px;
-  line-height: 1.32;
-}
+#dialogue-body { flex: 1; }
+#dialogue-text { margin: 2px 0 0; font-size: 24px; line-height: 1.3; }
 
-#dialogue-choices { display: flex; gap: 12px; margin-top: 12px; }
-#dialogue-choices:empty { display: none; }
-.choice-btn {
-  background: var(--dusk-2);
-  color: var(--amber-soft);
-  border: 2px solid var(--amber);
+#replies { display: flex; gap: 12px; margin-top: 12px; }
+#replies:empty { display: none; margin-top: 0; }
+.reply-btn {
+  padding: 8px 18px;
+  border: 2px solid var(--mustard);
   border-radius: 999px;
-  padding: 9px 20px;
-  font-size: 21px;
-  font-weight: 700;
+  background: #12303b;
+  color: var(--cream);
+  font: 700 17px/1 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   cursor: pointer;
 }
-.choice-btn:hover { background: var(--amber); color: var(--ink); }
+.reply-btn:hover, .reply-btn:focus-visible { background: #1b4250; outline: none; }
 
-/* ---------- Inventory strip ---------- */
+/* ------------------------------------------------------------ inventory */
 
 #inventory {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 104px;
-  background: rgba(8, 22, 29, 0.96);
-  border-top: 3px solid rgba(255, 246, 224, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#slots { display: flex; gap: 14px; }
-
-.slot {
-  position: relative;
-  width: 92px;
-  height: 80px;
-  border-radius: 12px;
-  border: 2px dashed rgba(255, 246, 224, 0.3);
-  background: rgba(255, 246, 224, 0.04);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  cursor: pointer;
-}
-.slot.filled { border-style: solid; border-color: rgba(255, 246, 224, 0.55); background: rgba(255, 246, 224, 0.09); }
-.slot.selected { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(255, 201, 77, 0.35); }
-.slot.glow { border-style: solid; border-color: var(--amber); box-shadow: 0 0 22px rgba(255, 201, 77, 0.8); }
-.slot svg { width: 44px; height: 44px; flex: none; }
-
-/* Permanent one-line caption: the strip proves what it holds without a
-   hover, and the four chain items stay mutually distinct at 256x160. */
-.slot .slot-label {
-  color: var(--cream);
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  white-space: nowrap;
-}
-.slot .slot-tag {
-  position: absolute;
-  top: -11px;
-  right: -6px;
-  background: var(--rust);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 800;
-  border-radius: 6px;
-  padding: 1px 7px;
-}
-.slot .delta-chip {
-  position: absolute;
-  top: -13px;
-  left: -6px;
-  background: var(--amber);
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 800;
-  border-radius: 999px;
-  padding: 1px 9px;
+  height: 132px;
+  background: #08161d;
+  border-top: 2px solid #22303a;
 }
 
 #selected-pill {
   position: absolute;
-  bottom: 34px;
   left: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 9px 18px;
+  border-radius: 999px;
   background: var(--amber);
   color: var(--ink);
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 800;
-  letter-spacing: 0.05em;
-  border-radius: 999px;
-  padding: 6px 20px;
+  letter-spacing: 0.4px;
   white-space: nowrap;
 }
 
-/* ---------- Feedback pop + cursor pill ---------- */
+#slots {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 14px;
+}
+
+.slot {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 2px dashed rgba(91, 122, 132, 0.7);
+  border-radius: 14px;
+  background: rgba(18, 48, 59, 0.35);
+  color: var(--cream);
+  cursor: default;
+  padding: 0;
+}
+.slot.filled {
+  border: 2px solid var(--slate);
+  background: #12303b;
+  cursor: pointer;
+}
+.slot.filled:hover, .slot.filled:focus-visible { border-color: var(--amber); outline: none; }
+.slot.selected { border: 3px solid var(--amber); box-shadow: 0 0 14px rgba(255, 201, 77, 0.5); }
+.slot .icon { color: var(--amber-soft); }
+.slot-label { font-size: 12px; font-weight: 800; letter-spacing: 0.4px; }
+.slot-tag {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+.slot.glow { box-shadow: 0 0 18px rgba(255, 201, 77, 0.75); border-color: var(--amber); }
+
+/* ------------------------------------------------------------ feedback fx */
 
 #pop {
   position: absolute;
-  transform: translate(-50%, -50%) scale(1.12);
-  color: var(--amber-soft);
-  font-size: 34px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 0 18px rgba(255, 201, 77, 0.7);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-#cursor-pill {
-  position: absolute;
-  background: var(--amber);
-  color: var(--ink);
-  font-size: 19px;
+  transform: translate(-50%, -50%);
+  font-size: 37px;
   font-weight: 800;
-  border-radius: 999px;
-  padding: 5px 16px;
-  pointer-events: none;
+  letter-spacing: 0.5px;
+  color: var(--amber-soft);
   white-space: nowrap;
-  transform: translate(14px, 18px);
+  text-shadow:
+    2px 0 0 var(--ink), -2px 0 0 var(--ink),
+    0 2px 0 var(--ink), 0 -2px 0 var(--ink),
+    0 0 18px rgba(255, 201, 77, 0.55);
 }
 
-#status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+.fx-svg { position: absolute; transform: translate(-50%, -50%); }

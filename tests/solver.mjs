@@ -1,128 +1,123 @@
-// Solver verification for THE SILT LANTERN.
+// THE SILT LANTERN — solver verification.
 //
-// Runs the same action table the game plays (game/src/scenes.js) as a
-// state graph and proves three things before shipping:
-//   1. Reachability — the win state is reachable, and the shortest
-//      solution matches the designed chain.
-//   2. No dead ends — from every reachable non-win state, the win is
-//      still reachable (no soft-locks by construction).
-//   3. Key-before-door — every action's preconditions are satisfiable
-//      from states reachable without that action's own effects.
+// Walks the engine's own action table as a state graph and proves the
+// three properties the dossier claims:
+//   1. the win is reachable, by the intended chain;
+//   2. no reachable state is a dead end (every state can still win);
+//   3. no key sits behind its own door (every action's preconditions are
+//      satisfiable in the graph with that action removed).
+// Run: node tests/solver.mjs   (exit 1 on any failure)
 
-import { ACTIONS, applyAction, actionAvailable, refreshDerived } from "../game/src/scenes.js";
+import { ACTIONS } from '../game/src/scenes.js';
+import { applyAction, canApply, createState, isWin, stateKey } from '../game/src/engine.js';
 
-function startState() {
-  const state = {
-    scene: "yard",
-    flags: {},
-    inventory: [],
-    crank: 0,
-    journal: 0,
-    tide: 3,
-    selected: null,
-    looked: {},
-    misoTalks: 0,
-  };
-  refreshDerived(state);
-  return state;
+function explore(excludeActionId = null) {
+  const start = createState(1);
+  const seen = new Map([[stateKey(start), { state: start, parent: null, via: null }]]);
+  const edges = new Map(); // key -> [key]
+  const queue = [start];
+  while (queue.length > 0) {
+    const state = queue.shift();
+    const fromKey = stateKey(state);
+    const targets = [];
+    for (const action of ACTIONS) {
+      if (action.id === excludeActionId) continue;
+      if (!canApply(state, action)) continue;
+      const result = applyAction(state, action.id);
+      if (!result) continue;
+      const toKey = stateKey(result.state);
+      targets.push(toKey);
+      if (!seen.has(toKey)) {
+        seen.set(toKey, { state: result.state, parent: fromKey, via: action.id });
+        queue.push(result.state);
+      }
+    }
+    edges.set(fromKey, targets);
+  }
+  return { seen, edges };
 }
 
-function keyOf(state) {
-  const flags = Object.keys(state.flags).filter((f) => state.flags[f]).sort().join(",");
-  const inv = [...state.inventory].sort().join(",");
-  return `${state.scene}|${flags}|${inv}|${state.crank}`;
+function shortestWinPath(seen) {
+  let best = null;
+  for (const [key, node] of seen) {
+    if (!isWin(node.state)) continue;
+    const path = [];
+    let cursor = key;
+    while (seen.get(cursor).via) {
+      path.unshift(seen.get(cursor).via);
+      cursor = seen.get(cursor).parent;
+    }
+    if (!best || path.length < best.length) best = path;
+  }
+  return best;
 }
 
-function clone(state) {
-  return JSON.parse(JSON.stringify(state));
-}
-
-// Scene moves the player can always make (nav arrows + shed door entry
-// is an action; yard<->gate and shed->yard are free navigation).
-function successors(state) {
-  const out = [];
-  for (const action of ACTIONS) {
-    if (actionAvailable(state, action)) {
-      const next = clone(state);
-      applyAction(next, action);
-      out.push({ via: action.id, state: next });
+function statesThatCanWin(seen, edges) {
+  const reverse = new Map();
+  for (const [from, targets] of edges) {
+    for (const to of targets) {
+      if (!reverse.has(to)) reverse.set(to, []);
+      reverse.get(to).push(from);
     }
   }
-  const nav = { yard: ["gate"], gate: ["yard"], shed: ["yard"] }[state.scene] || [];
-  for (const to of nav) {
-    const next = clone(state);
-    next.scene = to;
-    out.push({ via: `nav:${to}`, state: next });
-  }
-  return out;
-}
-
-// ---- Check 1: reachability + shortest path ----
-const start = startState();
-const seen = new Map([[keyOf(start), { state: start, path: [] }]]);
-const queue = [start];
-let winPath = null;
-while (queue.length > 0) {
-  const state = queue.shift();
-  const record = seen.get(keyOf(state));
-  if (state.flags.won && !winPath) winPath = record.path;
-  for (const { via, state: next } of successors(state)) {
-    const k = keyOf(next);
-    if (!seen.has(k)) {
-      seen.set(k, { state: next, path: [...record.path, via] });
-      queue.push(next);
+  const canWin = new Set();
+  const queue = [];
+  for (const [key, node] of seen) {
+    if (isWin(node.state)) {
+      canWin.add(key);
+      queue.push(key);
     }
   }
-}
-
-console.log(`reachable states: ${seen.size}`);
-if (!winPath) {
-  console.log("CHECK 1 FAIL: win state unreachable");
-  process.exit(1);
-}
-const actionPath = winPath.filter((p) => !p.startsWith("nav:"));
-console.log(`CHECK 1 PASS: win reachable. Shortest action path (${actionPath.length} actions):`);
-console.log(`  ${actionPath.join(" -> ")}`);
-
-// ---- Check 2: no dead ends (reverse reachability from win states) ----
-const canWin = new Set();
-for (const [k, record] of seen) if (record.state.flags.won) canWin.add(k);
-let changed = true;
-while (changed) {
-  changed = false;
-  for (const [k, record] of seen) {
-    if (canWin.has(k)) continue;
-    for (const { state: next } of successors(record.state)) {
-      if (canWin.has(keyOf(next))) {
-        canWin.add(k);
-        changed = true;
-        break;
+  while (queue.length > 0) {
+    const key = queue.shift();
+    for (const prev of reverse.get(key) || []) {
+      if (!canWin.has(prev)) {
+        canWin.add(prev);
+        queue.push(prev);
       }
     }
   }
+  return canWin;
 }
-const deadEnds = [...seen.keys()].filter((k) => !canWin.has(k));
-if (deadEnds.length > 0) {
-  console.log(`CHECK 2 FAIL: ${deadEnds.length} dead-end states, e.g. ${deadEnds[0]}`);
-  process.exit(1);
-}
-console.log(`CHECK 2 PASS: every one of ${seen.size} reachable states can still reach the win (no soft-locks).`);
 
-// ---- Check 3: key-before-door ----
-let keyFail = null;
+const { seen, edges } = explore();
+const lines = [];
+let failed = false;
+
+lines.push(`reachable states: ${seen.size}`);
+
+const path = shortestWinPath(seen);
+if (path) {
+  lines.push(`CHECK 1 PASS: win reachable. Shortest action path (${path.length} actions):`);
+  lines.push(`  ${path.join(' -> ')}`);
+} else {
+  lines.push('CHECK 1 FAIL: win is not reachable.');
+  failed = true;
+}
+
+const canWin = statesThatCanWin(seen, edges);
+if (canWin.size === seen.size) {
+  lines.push(`CHECK 2 PASS: every one of ${seen.size} reachable states can still reach the win (no soft-locks).`);
+} else {
+  lines.push(`CHECK 2 FAIL: ${seen.size - canWin.size} reachable states cannot reach the win.`);
+  failed = true;
+}
+
+let doorFailures = 0;
 for (const action of ACTIONS) {
-  const satisfiable = [...seen.values()].some((record) => {
-    const s = record.state;
-    if (s.scene !== action.scene) return false;
-    for (const f of action.needs.flags) if (!s.flags[f]) return false;
-    for (const i of action.needs.items) if (!s.inventory.includes(i)) return false;
-    return true;
-  });
-  if (!satisfiable) keyFail = action.id;
+  const without = explore(action.id);
+  const satisfiable = [...without.seen.values()].some((node) => canApply(node.state, action));
+  if (!satisfiable) {
+    lines.push(`CHECK 3 FAIL: ${action.id} preconditions are unsatisfiable without ${action.id}.`);
+    doorFailures += 1;
+  }
 }
-if (keyFail) {
-  console.log(`CHECK 3 FAIL: preconditions of ${keyFail} are never satisfiable`);
-  process.exit(1);
+if (doorFailures === 0) {
+  lines.push('CHECK 3 PASS: every action\'s preconditions are satisfiable without that action (no key behind its own door).');
+} else {
+  failed = true;
 }
-console.log("CHECK 3 PASS: every action's preconditions are satisfiable (no key behind its own door).");
-console.log("SOLVER: all checks passed.");
+
+lines.push(failed ? 'SOLVER: FAILURES PRESENT.' : 'SOLVER: all checks passed.');
+console.log(lines.join('\n'));
+process.exit(failed ? 1 : 0);
