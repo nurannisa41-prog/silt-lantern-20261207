@@ -12,25 +12,33 @@ export const STAGE_H = 800;
 
 // ---------- item icons (inline SVG, drawn big enough to read at 256x160) ----------
 
+// label: the permanent one-line caption under each inventory slot, short
+// enough to stay distinct at 256x160. The wick reads as a tin with its
+// white wick poking out of the lid — never a bare coil (that read as rope).
 export const ITEMS = {
   key: {
     name: "BRASS KEY",
+    label: "KEY",
     icon: `<svg viewBox="0 0 64 64"><circle cx="20" cy="32" r="11" fill="none" stroke="#e8a81c" stroke-width="7"/><rect x="29" y="28" width="26" height="8" rx="3" fill="#e8a81c"/><rect x="44" y="34" width="7" height="12" fill="#e8a81c"/><rect x="54" y="34" width="6" height="9" fill="#e8a81c"/></svg>`,
   },
   oil: {
     name: "OIL FLASK",
+    label: "OIL FLASK",
     icon: `<svg viewBox="0 0 64 64"><rect x="26" y="6" width="12" height="9" rx="2" fill="#5b7a84"/><path d="M26 15 L38 15 L46 30 L46 54 Q46 58 42 58 L22 58 Q18 58 18 54 L18 30 Z" fill="#c4532e"/><path d="M21 38 L43 38 L43 54 Q43 55 42 55 L22 55 Q21 55 21 54 Z" fill="#ffc94d"/></svg>`,
   },
   wick: {
-    name: "LAMP WICK",
-    icon: `<svg viewBox="0 0 64 64"><circle cx="32" cy="34" r="19" fill="none" stroke="#fff6e0" stroke-width="8"/><circle cx="32" cy="34" r="8" fill="none" stroke="#fff6e0" stroke-width="6"/><path d="M44 18 Q54 8 58 12" fill="none" stroke="#fff6e0" stroke-width="6" stroke-linecap="round"/></svg>`,
+    name: "WICK TIN",
+    label: "WICK TIN",
+    icon: `<svg viewBox="0 0 64 64"><path d="M32 20 Q30 8 40 4" fill="none" stroke="#fff6e0" stroke-width="7" stroke-linecap="round"/><rect x="12" y="18" width="40" height="10" rx="4" fill="#5b7a84"/><rect x="15" y="28" width="34" height="30" rx="5" fill="#8a6a3b"/><rect x="15" y="36" width="34" height="6" fill="#a37c46"/><rect x="27" y="44" width="10" height="8" rx="2" fill="#fff6e0"/></svg>`,
   },
   crank: {
     name: "CRANK HANDLE",
+    label: "CRANK",
     icon: `<svg viewBox="0 0 64 64"><rect x="10" y="28" width="30" height="9" rx="4" fill="#c4532e"/><rect x="34" y="12" width="9" height="25" rx="4" fill="#c4532e"/><rect x="34" y="6" width="22" height="10" rx="5" fill="#e8a81c"/><circle cx="14" cy="32" r="8" fill="#5b7a84"/></svg>`,
   },
   rope: {
     name: "ROPE",
+    label: "ROPE",
     icon: `<svg viewBox="0 0 64 64"><circle cx="30" cy="34" r="18" fill="none" stroke="#c9a86a" stroke-width="8"/><circle cx="30" cy="34" r="8" fill="none" stroke="#c9a86a" stroke-width="6"/><path d="M44 20 Q56 12 58 22" fill="none" stroke="#c9a86a" stroke-width="6" stroke-linecap="round"/></svg>`,
   },
 };
@@ -60,6 +68,9 @@ export const SCENES = {
         id: "barrel", x: 700, y: 490, standX: 645,
         icon: "barrel", label: "RAIN BARREL", verb: "SEARCH",
         glint: (s) => s.flags.lantern_lit || s.flags.hint_crank,
+        // Quiet marker until the crank is revealed: nothing to find yet,
+        // so the full SEARCH pill would promise what the state denies.
+        quietWhen: (s) => !s.flags.crank_revealed,
         look: "Rain ticks on the barrel lid. The water inside is black and deep.",
       },
       {
@@ -76,6 +87,8 @@ export const SCENES = {
       {
         id: "gauge", x: 950, y: 505, standX: 950,
         icon: "gauge", label: "TIDE GAUGE",
+        // Look-only dressing until lantern light makes it readable.
+        quietWhen: (s) => !s.flags.lantern_lit,
         look: "The gauge post. In this light I can see the needle, not the numbers.",
       },
     ],
@@ -86,7 +99,7 @@ export const SCENES = {
     niaStand: { x: 420, y: 700 },
     hotspots: [
       {
-        id: "oilcan", x: 520, y: 395, standX: 470,
+        id: "oilcan", x: 545, y: 395, standX: 470,
         icon: "oilcan", label: "OIL CAN", verb: "TAKE",
         look: "The big oil can. Heavy, sloshing, exactly what the lantern wants.",
       },
@@ -101,7 +114,7 @@ export const SCENES = {
         look: "A good coil of mooring rope. The gate post could use a safety line.",
       },
       {
-        id: "fusebox", x: 250, y: 330, standX: 320,
+        id: "fusebox", x: 212, y: 330, standX: 320,
         icon: "fuse", label: "FUSE BOX",
         look: "The fuse box. Last winter it hummed. This winter it sulks. Not everything is a key, Nia.",
       },
@@ -118,13 +131,13 @@ export const SCENES = {
     niaStand: { x: 520, y: 700 },
     hotspots: [
       {
-        id: "wheel", x: 640, y: 352, standX: 560,
+        id: "wheel", x: 640, y: 305, standX: 560,
         icon: "wheel", label: "GATE WHEEL",
         tag: (s) => ({ text: s.flags.crank_fitted ? `CRANK ${s.crank}/3` : "NO CRANK", lit: s.flags.crank_fitted }),
         look: "The gate wheel. The socket is empty — it wants its crank handle.",
       },
       {
-        id: "hook", x: 880, y: 300, standX: 820,
+        id: "hook", x: 930, y: 270, standX: 820,
         icon: "lantern", label: "LANTERN HOOK",
         look: "The gate hook, where the lantern rides when the channel is open.",
       },
@@ -134,12 +147,12 @@ export const SCENES = {
         look: "The water gauge. Without lantern light the dial is just a pale disc.",
       },
       {
-        id: "bell", x: 1050, y: 330, standX: 990,
+        id: "bell", x: 1050, y: 348, standX: 990,
         icon: "bell", label: "FERRY BELL", verb: "RING",
         look: "The ferry bell. Ring it when the channel is lit and open, not before.",
       },
       {
-        id: "mooring", x: 330, y: 455, standX: 310,
+        id: "mooring", x: 330, y: 440, standX: 310,
         icon: "post", label: "MOORING POST",
         look: "The mooring post. A safety line here would finish the journal properly.",
       },
@@ -169,7 +182,7 @@ export const ACTIONS = [
     line: "Got it. Now the wick.", pop: "+ OIL FLASK", journal: 1, feedback: true },
   { id: "take_wick", scene: "shed", hotspot: "wicktin",
     needs: { flags: [], items: [] }, gives: ["wick"], sets: [],
-    line: "One fat wick, coiled and dry. The lantern will love this.", pop: "+ LAMP WICK" },
+    line: "One fat wick, coiled and dry. The lantern will love this.", pop: "+ WICK TIN" },
   { id: "take_rope", scene: "shed", hotspot: "ropecoil",
     needs: { flags: [], items: [] }, gives: ["rope"], sets: [],
     line: "Rope. A safety line at the gate post, if I have a spare minute.", pop: "+ ROPE" },
@@ -258,7 +271,9 @@ export function objectiveFor(state) {
   if (f.lantern_lit) return "The lantern is lit. Find the crank handle — where the rain sings.";
   if (f.wick_fitted && f.oil_poured) return "Light the lantern.";
   if (f.wick_fitted || f.oil_poured) return "The lantern needs both a wick and oil.";
-  if (state.inventory.includes("oil") || state.inventory.includes("wick")) return "Fit the wick and pour the oil at the lantern post.";
+  if (state.inventory.includes("oil") && state.inventory.includes("wick")) return "Fit the wick and pour the oil at the lantern post.";
+  if (state.inventory.includes("oil")) return "Pour the oil at the lantern post — and fetch a wick from the shed tin.";
+  if (state.inventory.includes("wick")) return "Fit the wick at the lantern post — and fetch oil from the shed can.";
   if (f.shed_unlocked) return "In the shed: take the oil flask and a lamp wick.";
   if (state.inventory.includes("key")) return "Unlock the pump shed with the brass key.";
   return "Search the yard. The shed key is here somewhere.";
@@ -274,7 +289,7 @@ export const ICONS = {
   cat: `<svg viewBox="0 0 32 32"><path d="M8 12 L6 5 L13 9 L19 9 L26 5 L24 12 Q27 16 25 21 Q22 27 16 27 Q10 27 7 21 Q5 16 8 12 Z" fill="#d8d3c8"/><circle cx="12" cy="18" r="1.8" fill="#14333d"/><circle cx="20" cy="18" r="1.8" fill="#14333d"/></svg>`,
   gauge: `<svg viewBox="0 0 32 32"><circle cx="16" cy="15" r="11" fill="#fff6e0"/><path d="M16 15 L22 9" stroke="#c4532e" stroke-width="3" stroke-linecap="round"/><rect x="13" y="25" width="6" height="5" fill="#5b7a84"/></svg>`,
   oilcan: `<svg viewBox="0 0 32 32"><path d="M10 10 L20 10 L24 27 L8 27 Z" fill="#c4532e"/><path d="M20 10 L27 5 L29 8 L23 13 Z" fill="#5b7a84"/></svg>`,
-  wick: `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="9" fill="none" stroke="#fff6e0" stroke-width="4"/><circle cx="16" cy="17" r="3.5" fill="none" stroke="#fff6e0" stroke-width="3"/></svg>`,
+  wick: `<svg viewBox="0 0 32 32"><path d="M16 11 Q15 4 21 2" fill="none" stroke="#fff6e0" stroke-width="4" stroke-linecap="round"/><rect x="6" y="10" width="20" height="5" rx="2" fill="#5b7a84"/><rect x="8" y="15" width="16" height="14" rx="3" fill="#8a6a3b"/></svg>`,
   rope: `<svg viewBox="0 0 32 32"><circle cx="15" cy="17" r="9" fill="none" stroke="#c9a86a" stroke-width="4"/><circle cx="15" cy="17" r="3.5" fill="none" stroke="#c9a86a" stroke-width="3"/></svg>`,
   fuse: `<svg viewBox="0 0 32 32"><rect x="7" y="5" width="18" height="22" rx="2" fill="#5b7a84"/><path d="M17 8 L11 17 L16 17 L14 25 L22 14 L17 14 Z" fill="#ffc94d"/></svg>`,
   window: `<svg viewBox="0 0 32 32"><rect x="6" y="5" width="20" height="22" fill="#3e6e7e"/><path d="M16 5 L16 27 M6 16 L26 16" stroke="#5b7a84" stroke-width="3"/></svg>`,
@@ -417,9 +432,10 @@ export function paintShed(state) {
     ${hasOil ? `<path d="M484 428 L540 428 L544 466 L480 466 Z" fill="#ffc94d" opacity="0.85"/>` : ""}
   </g>
   <g>
-    <rect x="712" y="232" width="96" height="58" rx="8" fill="#8a6a3b"/>
-    <circle cx="760" cy="258" r="21" fill="none" stroke="#fff6e0" stroke-width="9"/>
-    <circle cx="760" cy="258" r="8" fill="none" stroke="#fff6e0" stroke-width="6"/>
+    <path d="M760 224 Q754 196 776 186" fill="none" stroke="#fff6e0" stroke-width="11" stroke-linecap="round"/>
+    <rect x="704" y="222" width="112" height="17" rx="6" fill="#5b7a84"/>
+    <rect x="712" y="239" width="96" height="51" rx="8" fill="#8a6a3b"/>
+    <rect x="712" y="254" width="96" height="9" fill="#a37c46"/>
   </g>
   <g>
     <circle cx="965" cy="452" r="34" fill="none" stroke="#c9a86a" stroke-width="13"/>

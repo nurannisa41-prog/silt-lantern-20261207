@@ -1,12 +1,19 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// THE SILT LANTERN — entry program (Node 22, standard library only).
+//
+// The game is this directory's game/ folder: plain static files a desktop
+// browser loads offline (game/index.html plus its ES modules, no library,
+// no network request). A 15-minute tidal point-and-click: Nia, the
+// lock-keeper's apprentice, relights the lock-house lantern and cranks the
+// tide gate open before the last ferry grounds — 3 scenes, 9 hotspots, a
+// 4-item chain (brass key, oil flask, wick tin, crank handle), one tide
+// gate, and Miso the harbour cat carrying the hint ladder.
+//
+// This program hands the entry in: it copies game/ and screenshots/ from
+// beside this file to /output and writes /output/dossier.json, the summary
+// the judge reads, with the vendored make.fun library. Before building the
+// dossier it asserts the four staged screenshots are present and inside
+// the scorer's caps, so a missing or oversized frame fails here, loudly,
+// instead of at the grader.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -21,6 +28,32 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// The four dossier frames, in cover-first name order. Each is a real
+// staged state of the game (game/src/shots.js plays the rules forward),
+// captured at 1280x800: the yard hero, the oil-take feedback peak, the
+// Miso dialogue with the crank in the strip, and the gate-open climax.
+const SCREENSHOTS = ['1-hero.png', '2-feedback.png', '3-dialogue.png', '4-climax.png'];
+const MAX_SHOT_BYTES = 262144;
+
+function assertScreenshots(): void {
+  for (const name of SCREENSHOTS) {
+    const path = join(here, 'screenshots', name);
+    if (!existsSync(path)) {
+      console.error(`main.ts: screenshots/${name} is missing — re-capture the staged frames before handing in.`);
+      process.exitCode = 1;
+      return;
+    }
+    const bytes = lstatSync(path).size;
+    if (bytes > MAX_SHOT_BYTES) {
+      console.error(`main.ts: screenshots/${name} is ${bytes} bytes, over the ${MAX_SHOT_BYTES}-byte cap.`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+}
+
+assertScreenshots();
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

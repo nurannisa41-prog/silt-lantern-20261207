@@ -215,7 +215,7 @@ export class Engine {
       this.feedback = {
         pop: action.pop,
         x: hs.x,
-        y: hs.y - 70,
+        y: hs.y - 170,
         big: Boolean(action.feedback),
         newItem: action.gives[0] || null,
         inventoryChanged: before !== JSON.stringify(state.inventory),
@@ -299,14 +299,27 @@ export class Engine {
     wrap.innerHTML = "";
     for (const hs of scene.hotspots) {
       const btn = document.createElement("button");
-      btn.className = "hotspot";
       btn.type = "button";
       btn.style.left = `${hs.x}px`;
       btn.style.top = `${hs.y}px`;
-      const tag = hs.tag ? hs.tag(state) : null;
-      const verb = hs.verb ? ` — ${hs.verb}` : "";
-      btn.innerHTML = `${ICONS[hs.icon]}<span>${hs.label}${verb}</span>${tag ? `<span class="tag${tag.lit ? " lit" : ""}">${tag.text}</span>` : ""}`;
-      if (hs.glint && hs.glint(state)) btn.classList.add("glint");
+      // A pill must never promise what the state denies: once a take/
+      // search hotspot's item is in the strip, or a look-only hotspot is
+      // not yet meaningful (quietWhen), it shrinks to a quiet icon
+      // marker — still clickable, no text to contradict the ledger.
+      const giveAction = ACTIONS.find((a) => a.hotspot === hs.id && a.gives.length > 0);
+      const spent = giveAction && giveAction.gives.every((g) => state.inventory.includes(g));
+      const quiet = spent || (hs.quietWhen && hs.quietWhen(state));
+      if (quiet) {
+        btn.className = "hotspot quiet";
+        btn.innerHTML = ICONS[hs.icon];
+        btn.setAttribute("aria-label", hs.label);
+      } else {
+        btn.className = "hotspot";
+        const tag = hs.tag ? hs.tag(state) : null;
+        const verb = hs.verb ? ` — ${hs.verb}` : "";
+        btn.innerHTML = `${ICONS[hs.icon]}<span>${hs.label}${verb}</span>${tag ? `<span class="tag${tag.lit ? " lit" : ""}">${tag.text}</span>` : ""}`;
+      }
+      if (hs.glint && hs.glint(state) && !spent) btn.classList.add("glint");
       btn.addEventListener("click", () => this.interact(hs.id));
       wrap.appendChild(btn);
     }
@@ -329,6 +342,17 @@ export class Engine {
     const bars = this.els.tideBar.children;
     for (let i = 0; i < bars.length; i += 1) bars[i].classList.toggle("on", i < state.tide);
     this.els.journalNum.textContent = `${state.journal}/5`;
+    // The journal tick is part of the take feedback: a +1 badge rides
+    // the JOURNAL chip for exactly the frame the inventory changed.
+    const chip = this.els.journalNum.parentElement;
+    const old = chip.querySelector(".hud-delta");
+    if (old) old.remove();
+    if (this.feedback && this.feedback.inventoryChanged) {
+      const badge = document.createElement("span");
+      badge.className = "hud-delta";
+      badge.textContent = "+1";
+      chip.appendChild(badge);
+    }
   }
 
   renderInventory() {
@@ -348,7 +372,7 @@ export class Engine {
         if (itemId === "rope" && state.flags.rope_tied) tag = "TIED";
         if (itemId === "oil" && state.flags.oil_empty) tag = "EMPTY";
         const delta = this.feedback && this.feedback.newItem === itemId ? `<span class="delta-chip">+1</span>` : "";
-        slot.innerHTML = `${ITEMS[itemId].icon}${tag ? `<span class="slot-tag">${tag}</span>` : ""}${delta}`;
+        slot.innerHTML = `${ITEMS[itemId].icon}<span class="slot-label">${ITEMS[itemId].label}</span>${tag ? `<span class="slot-tag">${tag}</span>` : ""}${delta}`;
         slot.title = ITEMS[itemId].name;
         slot.addEventListener("click", () => this.selectItem(itemId));
       }
@@ -368,17 +392,24 @@ export class Engine {
     this.els.pop.style.left = `${fb.x}px`;
     this.els.pop.style.top = `${fb.y}px`;
     if (fb.big) {
+      // Tight burst hung BELOW the pop text: the text band ends at
+      // fb.y+20, the burst's highest particle stays under fb.y+46, and
+      // the whole starburst fits a 170px box — so a staged pop sits in
+      // clean negative space with zero overlap against its own burst,
+      // any pill, or Nia (the r1 audit's Axis-4 occlusion defect).
+      const cy = fb.y + 105;
+      const bx = fb.burstX ?? fb.x;
       const parts = [];
       for (let i = 0; i < 24; i += 1) {
         const angle = (i / 24) * Math.PI * 2;
-        const dist = 60 + (i % 5) * 22;
-        const px = fb.x + Math.cos(angle) * dist;
-        const py = fb.y + 40 + Math.sin(angle) * dist * 0.7;
+        const dist = 36 + (i % 5) * 12;
+        const px = bx + Math.cos(angle) * dist;
+        const py = cy + Math.sin(angle) * dist * 0.7;
         parts.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${4 + (i % 3) * 2}" fill="#ffc94d"/>`);
       }
       fx.innerHTML = `<svg width="1280" height="800" viewBox="0 0 1280 800">
-        <circle cx="${fb.x}" cy="${fb.y + 40}" r="86" fill="none" stroke="#ffe9a8" stroke-width="7"/>
-        <circle cx="${fb.x}" cy="${fb.y + 40}" r="60" fill="none" stroke="#ffc94d" stroke-width="4"/>
+        <circle cx="${bx}" cy="${cy}" r="52" fill="none" stroke="#ffe9a8" stroke-width="7"/>
+        <circle cx="${bx}" cy="${cy}" r="36" fill="none" stroke="#ffc94d" stroke-width="4"/>
         ${parts.join("")}
       </svg>`;
     }

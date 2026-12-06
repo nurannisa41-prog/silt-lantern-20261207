@@ -68,22 +68,37 @@ html, body {
 .hud-left, .hud-right { display: flex; gap: 12px; align-items: center; }
 
 .hud-chip {
+  position: relative;
   background: var(--pill);
   color: var(--cream);
   border: 2px solid rgba(255, 246, 224, 0.35);
   border-radius: 999px;
   padding: 8px 18px;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 
-.hud-chip b { color: var(--amber); font-size: 22px; }
+/* Numerals carry the counters at judge scale: 29px at 1280 reads as a
+   number, not a smudge, at 256x160. */
+.hud-chip b { color: var(--amber); font-size: 29px; }
+
+.hud-delta {
+  position: absolute;
+  top: -13px;
+  right: -8px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 900;
+  border-radius: 999px;
+  padding: 1px 10px;
+}
 
 #tide-bar { display: inline-flex; gap: 3px; vertical-align: middle; margin: 0 4px; }
 #tide-bar i {
-  width: 16px;
-  height: 10px;
+  width: 18px;
+  height: 12px;
   border-radius: 3px;
   background: rgba(255, 246, 224, 0.18);
   border: 1px solid rgba(255, 246, 224, 0.4);
@@ -140,6 +155,20 @@ html, body {
 }
 .hotspot svg { width: 26px; height: 26px; flex: none; }
 .hotspot:hover, .hotspot:focus-visible { border-color: var(--amber); color: var(--amber-soft); }
+
+/* Quiet marker: a spent or not-yet-meaningful hotspot. Icon only, no
+   pill text — present and clickable, but it never contradicts the
+   inventory ledger and never occludes its neighbours. */
+.hotspot.quiet {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
+  background: rgba(11, 30, 38, 0.55);
+  border-color: rgba(255, 246, 224, 0.3);
+}
+.hotspot.quiet svg { width: 22px; height: 22px; opacity: 0.85; }
+.hotspot.quiet:hover, .hotspot.quiet:focus-visible { border-color: var(--amber); }
 .hotspot .tag {
   background: var(--rust);
   color: #fff;
@@ -242,14 +271,27 @@ html, body {
   border: 2px dashed rgba(255, 246, 224, 0.3);
   background: rgba(255, 246, 224, 0.04);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   cursor: pointer;
 }
 .slot.filled { border-style: solid; border-color: rgba(255, 246, 224, 0.55); background: rgba(255, 246, 224, 0.09); }
 .slot.selected { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(255, 201, 77, 0.35); }
-.slot.glow { border-color: var(--amber); box-shadow: 0 0 22px rgba(255, 201, 77, 0.8); }
-.slot svg { width: 52px; height: 52px; }
+.slot.glow { border-style: solid; border-color: var(--amber); box-shadow: 0 0 22px rgba(255, 201, 77, 0.8); }
+.slot svg { width: 44px; height: 44px; flex: none; }
+
+/* Permanent one-line caption: the strip proves what it holds without a
+   hover, and the four chain items stay mutually distinct at 256x160. */
+.slot .slot-label {
+  color: var(--cream);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
 .slot .slot-tag {
   position: absolute;
   top: -11px;
@@ -275,9 +317,8 @@ html, body {
 
 #selected-pill {
   position: absolute;
-  bottom: 112px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 34px;
+  left: 24px;
   background: var(--amber);
   color: var(--ink);
   font-size: 20px;
@@ -297,7 +338,7 @@ html, body {
   font-size: 34px;
   font-weight: 900;
   letter-spacing: 0.03em;
-  text-shadow: 0 2px 0 var(--ink), 0 0 18px rgba(255, 201, 77, 0.7);
+  text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 0 18px rgba(255, 201, 77, 0.7);
   white-space: nowrap;
   pointer-events: none;
 }
